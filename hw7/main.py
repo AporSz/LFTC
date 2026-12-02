@@ -1,3 +1,4 @@
+import csv
 from copy import deepcopy
 from pathlib import Path
 
@@ -10,11 +11,16 @@ else:
 
 ## implementing LL(1) parser
 
-grammar_path = Path(__file__).with_name("g2.txt")
-TERMINALS = read_terminals(grammar_path)
-PRODUCTIONS = read_productions(grammar_path)
-NONTERMINALS = get_nonterminals(PRODUCTIONS, TERMINALS)
-TOKENS = read_pif_tokens(Path(__file__).with_name("PIF.csv"))
+def load_grammar(grammar_name):
+    global grammar_path, TERMINALS, PRODUCTIONS, NONTERMINALS
+
+    grammar_path = Path(__file__).with_name(grammar_name + ".txt")
+    TERMINALS = read_terminals(grammar_path)
+    PRODUCTIONS = read_productions(grammar_path)
+    NONTERMINALS = get_nonterminals(PRODUCTIONS, TERMINALS)
+
+
+load_grammar("g2")
 
 def first():
     f = {}
@@ -210,19 +216,51 @@ def parse(tokens, parse_table):
 
 
 if __name__ == "__main__":
+    print("Select a grammar:")
+    print("1. g1 (seminar grammar)")
+    print("2. g2 (Mini-DSL grammar)")
+    selection = input("Enter 1 or 2: ").strip()
+
+    if selection == "1":
+        grammar_name = "g1"
+    elif selection == "2":
+        grammar_name = "g2"
+    else:
+        raise ValueError("Select 1 for g1 or 2 for g2")
+
+    load_grammar(grammar_name)
+
+    if grammar_name == "g1":
+        input_path = Path(__file__).with_name("input_for_g1.txt")
+        input_text = input_path.read_text(encoding="utf-8").strip()
+        tokens = list(input_text)
+        for token in tokens:
+            if token not in TERMINALS:
+                raise ValueError(f"Input for g1 contains unknown terminal {token!r}")
+        tokens.append("$")
+    else:
+        input_path = Path(__file__).with_name("PIF.csv")
+        tokens = read_pif_tokens(input_path)
+
     parse_table = create_parsetable()
-    production_order, parse_tree = parse(TOKENS, parse_table)
+    production_order, parse_tree = parse(tokens, parse_table)
 
-    output_lines = []
-    output_lines.append("Productions used:")
-    output_lines.append(", ".join(str(number) for number in production_order))
+    output_directory = Path(__file__).parent
+    productions_path = output_directory / ("productions_" + grammar_name + ".csv")
+    tree_path = output_directory / ("parse_tree_" + grammar_name + ".csv")
 
-    output_lines.append("")
-    output_lines.append("Parse tree (father/right-sibling table):")
-    output_lines.append("Index | Symbol | Father Index | Right Sibling Index")
-    for row in parse_tree.to_table():
-        output_lines.append(f"{row[0]} | {row[1]} | {row[2]} | {row[3]}")
+    with productions_path.open("w", newline="", encoding="utf-8") as output_file:
+        writer = csv.writer(output_file)
+        writer.writerow(["Order", "Production Number"])
+        for order, production_number in enumerate(production_order, start=1):
+            writer.writerow([order, production_number])
 
-    output_path = Path(__file__).with_name("parse_output.txt")
-    output_path.write_text("\n".join(output_lines) + "\n", encoding="utf-8")
-    print(f"Parser output written to {output_path}")
+    with tree_path.open("w", newline="", encoding="utf-8") as output_file:
+        writer = csv.writer(output_file)
+        writer.writerow(
+            ["Index", "Symbol", "Father Index", "Right Sibling Index"]
+        )
+        writer.writerows(parse_tree.to_table())
+
+    print(f"Production sequence written to {productions_path}")
+    print(f"Parse tree written to {tree_path}")
