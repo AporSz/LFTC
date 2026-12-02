@@ -9,8 +9,6 @@ else:
     from utils import read_terminals, read_productions, get_nonterminals, read_pif_tokens
     from parse_tree import ParseTree
 
-## implementing LL(1) parser
-
 def load_grammar(grammar_name):
     global grammar_path, TERMINALS, PRODUCTIONS, NONTERMINALS
 
