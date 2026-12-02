@@ -1,7 +1,12 @@
 from copy import deepcopy
 from pathlib import Path
 
-from hw7.utils import read_terminals, read_productions, get_nonterminals, read_pif_tokens
+if __package__:
+    from .utils import read_terminals, read_productions, get_nonterminals, read_pif_tokens
+    from .parse_tree import ParseTree
+else:
+    from utils import read_terminals, read_productions, get_nonterminals, read_pif_tokens
+    from parse_tree import ParseTree
 
 ## implementing LL(1) parser
 
@@ -149,12 +154,13 @@ def create_parsetable():
 
 def parse(tokens, parse_table):
     start_symbol = PRODUCTIONS[0][0]
-    stack = ["$", start_symbol]
+    parse_tree = ParseTree(start_symbol)
+    stack = [("$", -1), (start_symbol, 1)]
     production_order = []
     position = 0
 
     while len(stack) > 0:
-        top = stack.pop()
+        top, node_index = stack.pop()
 
         if position >= len(tokens):
             raise ValueError("PIF ended before the parser finished")
@@ -186,11 +192,37 @@ def parse(tokens, parse_table):
         production_number = parse_table[top][lookahead]
         lhs, rhs = PRODUCTIONS[production_number - 1]
 
+        if lhs != top:
+            raise ValueError(
+                f"Parse-table rule {production_number} does not expand {top}"
+            )
+
         production_order.append(production_number)
+
+        child_indices = parse_tree.add_children(node_index, rhs)
         for i in range(len(rhs) - 1, -1, -1):
-            stack.append(rhs[i])
+            stack.append((rhs[i], child_indices[i]))
 
     if position != len(tokens) - 1:
         raise ValueError("Parser stopped before consuming all PIF tokens")
 
-    return production_order
+    return production_order, parse_tree
+
+
+if __name__ == "__main__":
+    parse_table = create_parsetable()
+    production_order, parse_tree = parse(TOKENS, parse_table)
+
+    output_lines = []
+    output_lines.append("Productions used:")
+    output_lines.append(", ".join(str(number) for number in production_order))
+
+    output_lines.append("")
+    output_lines.append("Parse tree (father/right-sibling table):")
+    output_lines.append("Index | Symbol | Father Index | Right Sibling Index")
+    for row in parse_tree.to_table():
+        output_lines.append(f"{row[0]} | {row[1]} | {row[2]} | {row[3]}")
+
+    output_path = Path(__file__).with_name("parse_output.txt")
+    output_path.write_text("\n".join(output_lines) + "\n", encoding="utf-8")
+    print(f"Parser output written to {output_path}")
