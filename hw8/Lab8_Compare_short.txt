@@ -1,0 +1,144 @@
+================================================================================
+                     Lab 8: 
+================================================================================
+--------------------------------------------------------------------------------
+PART 0: THE BIG PICTURE (WHAT ARE WE DOING?)
+--------------------------------------------------------------------------------
+In the previous assignment, you built an LL(1) or LR(0) parser from scratch 
+(likely in Python, Java, or C#) that reads your PIF and builds a Parse Tree 
+Table (Father-Sibling).
+
+In this 1-week lab, you will act like a software engineer evaluating AI tools:
+1. Ask GenAI (ChatGPT, Claude, Gemini) to rewrite your parser into C.
+2. Test and fix the C code (because AI often makes subtle C memory/logic bugs).
+3. Compare your AI-generated C parser against a professional parser generator 
+   (Yacc/Bison or ANTLR) in terms of code look, behavior, speed, and file size.
+
+--------------------------------------------------------------------------------
+REQUIREMENT 1: TRANSLATE YOUR PARSER SOURCE CODE TO C USING GENAI
+--------------------------------------------------------------------------------
+How to do it easily:
+- Do NOT paste 500 lines of code at once and say "convert to C". The AI will 
+  cut corners, invent fake functions, or create memory leaks.
+- Instead, translate your code piece by piece in 3 or 4 small prompts, and 
+  SAVE EVERY PROMPT you type because you must put them in your documentation!
+
+Concrete Example of a Good Prompt Sequence:
+  * Prompt 1 (Data Structures):
+    "I have an LL(1) parser in Python. First, translate only the data 
+     structures for storing Grammar Rules and the Father-Sibling Parse Tree 
+     Table into clean C11 using structs and dynamic memory (malloc/realloc)."
+
+  * Prompt 2 (Table Construction):
+    "Here is my Python code that computes FIRST and FOLLOW sets and builds the 
+     LL(1) parsing table. Translate this logic into C functions using the 
+     structs from Prompt 1."
+
+  * Prompt 3 (Parsing Loop & File Reading):
+    "Now translate the main LL(1) stack parsing loop into C. It must read 
+     tokens from 'PIF.out' (first column), parse them, and print the 
+     Father-Sibling table (Index, Symbol, Father, Right Sibling)."
+
+  * Prompt 4 (Fixing Compiler Warnings):
+    "When I compile with 'gcc -Wall -Wextra parser.c', I get these warnings: 
+     [paste warnings]. Fix them without changing the parsing logic."
+
+--------------------------------------------------------------------------------
+REQUIREMENT 2: VALIDATE THE GENERATED C CODE (FINDING & FIXING AI BUGS)
+--------------------------------------------------------------------------------
+Why this matters:
+GenAI C code often compiles without errors, yet crashes on larger inputs or 
+gives slightly wrong numbers. You must test it like a QA engineer and write a 
+"Bug Report" in your documentation.
+
+Step 1: Turn on all compiler warnings and Memory Sanitizers
+Run this exact command in your terminal (Linux/WSL/Mac):
+    gcc -Wall -Wextra -g -fsanitize=address parser.c -o c_parser
+    ./c_parser g2.txt PIF.out
+
+What this does:
+- '-Wall -Wextra' warns you about risky code (unused variables, wrong types).
+- '-fsanitize=address' immediately stops the program and tells you the exact 
+  line number if the AI wrote an out-of-bounds array access or memory leak.
+
+Step 2: Compare Output with Your Original Parser (Differential Testing)
+Run BOTH your original parser (Python/Java) and your new C parser on:
+  Test A: A simple valid program (e.g., "number x = 10;")
+  Test B: A complex valid program (nested if/while, math: "a = (2 + 3) * 4;")
+  Test C: Invalid programs (missing semicolon ';', wrong keyword, empty file)
+
+Check: Do both parsers output the EXACT SAME Father and Right Sibling numbers?
+
+Concrete Example of a Bug Report (What to write in your doc):
+  * BUG #1: String Buffer Overflow on Long Variable Names
+    - What happened: The parser crashed on "temperature_sensor = 25;".
+    - Why: GenAI wrote 'char token[10];' when reading PIF.out.
+    - Fix: Changed to 'char token[256];' and used safe 'fscanf("%255s", ...)'.
+
+  * BUG #2: Wrong Sibling Value for Last Child
+    - What happened: The rightmost child in every rule had Right Sibling = 0, 
+      which collided with array index 0 in C.
+    - Why: GenAI forgot C arrays are 0-indexed while our Python code was 1-indexed.
+    - Fix: Initialized 'father = -1' and 'right_sibling = -1' for empty links.
+
+  * BUG #3: Infinite Loop on Syntax Error
+    - What happened: Giving an invalid token caused the C program to freeze.
+    - Why: GenAI forgot to 'break;' out of the while loop when Table[X][a] 
+      was empty.
+    - Fix: Added an explicit error message and 'return ERROR;' on empty cells.
+
+--------------------------------------------------------------------------------
+REQUIREMENT 3: RUN AND COMPARE AGAINST YACC / ANTLR
+--------------------------------------------------------------------------------
+Now compare your validated C parser against your Yacc/Bison (or ANTLR) parser 
+from earlier labs across these 4 points:
+
+3.1 Syntactic Comparison (How the C code looks vs. How it works)
+
+3.2 Behavioral Comparison (What happens when you run both?)
+
+3.3 Compilation + Execution Time Comparison (Using VERY LARGE Programs)
+- Measure time in terminal using the 'time' command:
+    time gcc -O2 parser.c -o c_parser        (Compilation time)
+    time ./c_parser g2.txt big_PIF.out       (Execution time)
+
+
+Example Results Table (Put a table like this in your doc):
++---------------------------------+-------------------+--------------------+
+| Measurement                     | GenAI C Parser    | Yacc/Bison Parser  |
++---------------------------------+-------------------+--------------------+
+| Compilation Time (gcc -O2)      | 0.15 sec          | 0.45 sec           |
+| Run Time: 10,000 statements     | 0.018 sec         | 0.004 sec          |
+| Run Time: 50,000 statements     | 0.089 sec         | 0.019 sec          |
+| Run Time: 100,000 statements    | 0.185 sec         | 0.038 sec          |
++---------------------------------+-------------------+--------------------+
+
+
+3.4 Code Size Comparison (Lines of Code - LOC)
+
+- Since the two C files look different in 3.1, count their Lines of Code using 
+  'wc -l' in terminal:
+    wc -l parser.c y.tab.c y.tab.h
+
+Example LOC Table:
++---------------------------------+-------------------+--------------------+
+| Metric                          | GenAI C Parser    | Yacc/Bison         |
++---------------------------------+-------------------+--------------------+
+| Input written/prompted by you   | ~180 LOC (Python) | ~90 LOC (parser.y) |
+| Generated C Code Size           | ~350 LOC          | ~1,700 LOC         |
++---------------------------------+-------------------+--------------------+
+
+
+--------------------------------------------------------------------------------
+FINAL DELIVERABLES CHECKLIST (SUBMIT IN 1 ARCHIVE)
+--------------------------------------------------------------------------------
+[ ] 1. C Source Code ('parser.c' and any '.h' files) — must compile cleanly!
+[ ] 2. Test Files (large generated Mini-DSL program + PIF used for timing).
+[ ] 3. Documentation ('doc.pdf' or 'doc.md') containing:
+       - Section R1: All prompts you gave to GenAI (in order).
+       - Section R2: How you validated the C code + your Bug Report (bugs 
+         found in AI code and how you fixed them).
+       - Section R3: Full comparison with Yacc/ANTLR (1. Syntactic/code style, 
+         2. Behavior on valid/invalid inputs, 3. Compile & Run time table on 
+         huge programs, 4. LOC count table).
+================================================================================
