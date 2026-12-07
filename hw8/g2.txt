@@ -1,0 +1,71 @@
+<program> ::= <statements>
+<statements> ::= <statement> <statements> | epsilon
+<statement> ::= <init> | <load> | <assign> | <save> | <if> | <for> | <function>
+
+<init> ::= "image" <id> "[" <index> "," <index> "]"
+         | "array" <id> "[" <index> "]"
+         | "pixel" <id> "[" <index> "," <index> "," <index> <pixel_init_tail>
+<pixel_init_tail> ::= "]" | "," <index> "]"
+
+<load> ::= "load" "(" <id> "," <string> ")"
+<save> ::= "save" "(" <id> "," <string> ")"
+
+<assign> ::= <id> <assign_tail>
+<assign_tail> ::= "=" <expression>
+                | "[" <index> "]" <assign_index_tail>
+<assign_index_tail> ::= "=" <expression>
+                      | "[" <index> "]" "=" <expression>
+
+<if> ::= "if" <logical_expression> "{" <statements> "}" <else_opt>
+<else_opt> ::= "else" "{" <statements> "}" | epsilon
+<for> ::= "for" <id> "in" <index> "{" <statements> "}"
+
+<expression> ::= <logical_expression>
+<logical_expression> ::= <logical_expression_base> <logical_expression_tail>
+<logical_expression_base> ::= <comparison_expression>
+<logical_expression_tail> ::= <logical_op> <logical_expression_base> <logical_expression_tail>
+                            | epsilon
+
+<comparison_expression> ::= <arithmetic_expression> <comparison_tail>
+<comparison_tail> ::= <comp_op> <arithmetic_expression> | epsilon
+
+<arithmetic_expression> ::= <term> <arithmetic_expression_tail>
+<arithmetic_expression_tail> ::= <additive_operator> <term> <arithmetic_expression_tail>
+                               | epsilon
+<term> ::= <factor> <term_tail>
+<term_tail> ::= <multiplicative_operator> <factor> <term_tail> | epsilon
+
+<factor> ::= <id> <factor_id_tail>
+           | <number>
+           | "(" <arithmetic_expression> ")"
+<factor_id_tail> ::= <function_call_tail>
+                   | "[" <index> "]" <second_index_opt>
+                   | epsilon
+<function_call_tail> ::= "(" <arguments_opt> ")"
+<second_index_opt> ::= "[" <index> "]" | epsilon
+
+<index> ::= <id> <index_id_tail>
+          | <number> <term_tail> <arithmetic_expression_tail>
+          | "(" <arithmetic_expression> ")" <term_tail> <arithmetic_expression_tail>
+<index_id_tail> ::= "." "size"
+                  | <factor_id_tail> <term_tail> <arithmetic_expression_tail>
+
+<arguments_opt> ::= <arguments> | epsilon
+<arguments> ::= <expression> <arguments_tail>
+<arguments_tail> ::= "," <expression> <arguments_tail> | epsilon
+
+<function> ::= "function" <id> "(" <parameter_opt> ")" "{" <statements> <return_opt> "}"
+<return_opt> ::= <return> | epsilon
+<return> ::= "return" <return_value>
+<return_value> ::= <expression> | "void"
+<parameter_opt> ::= <parameters> | epsilon
+<parameters> ::= <id> <parameter_tail>
+<parameter_tail> ::= "," <id> <parameter_tail> | epsilon
+
+<id> ::= id
+<number> ::= number
+<string> ::= string
+<additive_operator> ::= "+" | "-"
+<multiplicative_operator> ::= "*" | "/"
+<comp_op> ::= "==" | "!=" | "<" | "<=" | ">" | ">="
+<logical_op> ::= "and" | "or" | "&&" | "||"

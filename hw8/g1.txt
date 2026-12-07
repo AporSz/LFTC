@@ -1,0 +1,5 @@
+<S> ::= "a" <A> | "b" <B>
+<A> ::= "a" <A_tail>
+<A_tail> ::= "a" <A_tail> | epsilon
+<B> ::= "b" <B_tail>
+<B_tail> ::= "b" <B_tail> | epsilon
