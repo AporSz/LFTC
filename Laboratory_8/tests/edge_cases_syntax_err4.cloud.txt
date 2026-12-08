@@ -1,0 +1,6 @@
+// Syntax Error Test 4: Empty case body before break (statements_list requires >= 1 statement)
+int a = 1;
+switch (a) {
+    case 1:
+        break;
+}

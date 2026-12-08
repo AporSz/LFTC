@@ -1,0 +1,122 @@
+// Comprehensive Edge-Case Validation Program covering all 107 grammar productions
+
+// Declarations: all simple types, array types, initialized & uninitialized
+int a;
+int b = 10;
+string s1;
+string s2 = "hello-world";
+boolean flag1;
+boolean flag2 = true;
+boolean flag3 = false;
+state st1;
+state st2 = RUNNING;
+state st3 = STOPPED;
+state st4 = ERROR;
+ip_address ip1;
+ip_address ip2 = "10.0.0.1";
+int[4] arr;
+int[4] arr_init = 0;
+
+// Process and Group declarations (rules 18..24)
+process p1;
+process p2 { depends_on: p1 };
+process p3 { depends_on: p1, p2 };
+group g1 = [p1];
+group g2 = [p1, p2, p3];
+process[2] p_arr1;
+process[2] p_arr2 = p1;
+group[2] g_arr1;
+group[2] g_arr2 = g1;
+
+// Assignments (rules 27, 28) and arithmetic expressions (55..67, 95..99)
+a = (b + 5) * (b - 2) / 3 % 7;
+arr[0] = (a + arr[1]) * 2;
+arr[a + 1] = status(p1);
+flag1 = autostart(p2);
+
+// IO, Process, Wait statements (rules 31..33, 84..92)
+ping_server(ip2);
+spin_up_instance("worker-1");
+kill_instance("worker-1");
+log_alert(s2);
+start(p1);
+stop(p1);
+restart(p1);
+enable(p1);
+disable(p1);
+wait_seconds(1);
+
+// Complex conditions: parenthesized arithmetic exprs vs parenthesized conditions (rules 50..54, 100..107)
+if ((a + b) == (b - 1)) {
+    log_alert("parenthesized expression in condition");
+}
+if (((a + 1) * (b - 2)) >= (a % 3)) {
+    log_alert("deeply parenthesized expression in condition");
+} else {
+    log_alert("else branch");
+}
+if (((a == b) or (a != b)) and (not ((a < b) and (a <= b)) or (a > b))) {
+    log_alert("nested parenthesized conditions with all relations and logical ops");
+}
+
+// Switch with multiple constants (NUMBER, STRING_CONST, boolean, state), early break inside case, and no default
+switch (a) {
+    case 0:
+        log_alert("zero");
+        break;
+    case "ok":
+        log_alert("str");
+        break;
+        log_alert("statement after early break inside case");
+        break;
+    case true:
+        log_alert("bool true");
+        break;
+    case false:
+        log_alert("bool false");
+        break;
+    case RUNNING:
+        log_alert("running");
+        break;
+    case STOPPED:
+        log_alert("stopped");
+        break;
+    case ERROR:
+        log_alert("error");
+        break;
+}
+
+// Switch with default
+switch (b) {
+    case 1:
+        a = 1;
+        break;
+    default:
+        a = 2;
+}
+
+// For loop with declaration init + simple assign nosemi (rules 44, 45, 29)
+for (int i = 0; i < 5; i = i + 1) {
+    if (i == 2) {
+        continue;
+    }
+    if (i == 4) {
+        break;
+    }
+}
+
+// For loop with assignment init + array assign nosemi (rules 44, 46, 30)
+for (a = 0; a < 3; arr[a] = arr[a] + 1) {
+    a = a + 1;
+}
+
+// While and Try-Catch (rules 43, 49)
+while (not (flag1 == true)) {
+    flag1 = true;
+}
+
+try {
+    start(p2);
+} catch {
+    stop(p2);
+}

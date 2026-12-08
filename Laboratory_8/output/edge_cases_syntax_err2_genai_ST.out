@@ -1,0 +1,11 @@
+========================================================================
+  SYMBOL TABLE (Hash Table, m = 101, Open Addressing / Linear Probing)
+  Hash Function: h(k) = (sum_ASCII(k) mod 101) + 1
+  Total Unique Symbols: 4
+========================================================================
+Position   | Initial h(k) | Category   | Symbolic Name (Lexeme)
+-----------+--------------+------------+--------------------------------
+54         | 54           | CONST      | 5
+98         | 98           | ID         | a
+99         | 99           | ID         | b
+100        | 98           | CONST      | 10

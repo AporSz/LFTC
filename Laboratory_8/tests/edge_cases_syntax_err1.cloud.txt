@@ -1,0 +1,3 @@
+// Syntax Error Test 1: Missing semicolon after declaration
+int x = 10
+int y = 20;

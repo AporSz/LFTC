@@ -1,0 +1,3 @@
+// Syntax Error Test 5: Unexpected trailing token after valid program
+int a = 1;
+}

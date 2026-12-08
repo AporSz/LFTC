@@ -1,0 +1,4 @@
+// Syntax Error Test 3: Empty statements_list inside if block
+int a = 1;
+if (a == 1) {
+}

@@ -1,0 +1,6 @@
+// Syntax Error Test 2: Parenthesized arithmetic expression used as condition (missing relation)
+int a = 5;
+int b = 10;
+if ((a + b)) {
+    log_alert("invalid");
+}

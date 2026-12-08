@@ -1,0 +1,4 @@
+# Large auto-generated benchmark DSL files, binaries, and Python cache
+output/bench_programs/
+bin/
+tools/__pycache__/
