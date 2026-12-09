@@ -855,8 +855,8 @@ static char *yy_last_accepting_cpos;
 char *yytext;
 
 /* %% [3.0] static declarations conditional on mode switches go here */
-#line 1 "../hw6/lexer.l"
-#line 4 "../hw6/lexer.l"
+#line 1 "../../hw6/lexer.l"
+#line 4 "../../hw6/lexer.l"
 #include <ctype.h>
 #include <errno.h>
 #include <limits.h>
@@ -1154,6 +1154,13 @@ int pif_next_token(void)
                 ++lexical_errors;
                 token = YYUNDEF;
             } else {
+#ifdef HW8_PARSE_TREE_OPERATORS
+                if (category_token == AND) {
+                    yylval.token_variant = strcmp(fields[1], "&&") == 0;
+                } else if (category_token == OR) {
+                    yylval.token_variant = strcmp(fields[1], "||") == 0;
+                }
+#endif
                 token = category_token;
             }
         }
@@ -1203,8 +1210,8 @@ static int keyword_token(const char *word)
     if (strcmp(word, "or") == 0) return OR;
     return ID;
 }
-#line 1207 "lex.yy.c"
-#line 1208 "lex.yy.c"
+#line 1214 "lex.yy.c"
+#line 1215 "lex.yy.c"
 
 #define INITIAL 0
 
@@ -1452,10 +1459,10 @@ YY_DECL {
 	/* open scope of user declarationns */
 	{
 /* %% [4.0] user's declarations go here */
-#line 352 "../hw6/lexer.l"
+#line 359 "../../hw6/lexer.l"
 
 
-#line 1459 "lex.yy.c"
+#line 1466 "lex.yy.c"
 
 		while ( /*CONSTCOND*/1 ) {		/* loops until end-of-file is reached */
 
@@ -1550,188 +1557,188 @@ YY_DECL {
 	case 1:
 YY_RULE_SETUP
 
-#line 354 "../hw6/lexer.l"
+#line 361 "../../hw6/lexer.l"
 return EQ;
-#line 1556 "lex.yy.c"
+#line 1563 "lex.yy.c"
 	YY_BREAK
 	case 2:
 YY_RULE_SETUP
 
-#line 355 "../hw6/lexer.l"
+#line 362 "../../hw6/lexer.l"
 return NE;
-#line 1563 "lex.yy.c"
+#line 1570 "lex.yy.c"
 	YY_BREAK
 	case 3:
 YY_RULE_SETUP
 
-#line 356 "../hw6/lexer.l"
+#line 363 "../../hw6/lexer.l"
 return LE;
-#line 1570 "lex.yy.c"
+#line 1577 "lex.yy.c"
 	YY_BREAK
 	case 4:
 YY_RULE_SETUP
 
-#line 357 "../hw6/lexer.l"
+#line 364 "../../hw6/lexer.l"
 return GE;
-#line 1577 "lex.yy.c"
+#line 1584 "lex.yy.c"
 	YY_BREAK
 	case 5:
 YY_RULE_SETUP
 
-#line 358 "../hw6/lexer.l"
+#line 365 "../../hw6/lexer.l"
 return AND;
-#line 1584 "lex.yy.c"
+#line 1591 "lex.yy.c"
 	YY_BREAK
 	case 6:
 YY_RULE_SETUP
 
-#line 359 "../hw6/lexer.l"
+#line 366 "../../hw6/lexer.l"
 return OR;
-#line 1591 "lex.yy.c"
+#line 1598 "lex.yy.c"
 	YY_BREAK
 	case 7:
 YY_RULE_SETUP
 
-#line 360 "../hw6/lexer.l"
+#line 367 "../../hw6/lexer.l"
 return PLUS;
-#line 1598 "lex.yy.c"
+#line 1605 "lex.yy.c"
 	YY_BREAK
 	case 8:
 YY_RULE_SETUP
 
-#line 361 "../hw6/lexer.l"
+#line 368 "../../hw6/lexer.l"
 return MINUS;
-#line 1605 "lex.yy.c"
+#line 1612 "lex.yy.c"
 	YY_BREAK
 	case 9:
 YY_RULE_SETUP
 
-#line 362 "../hw6/lexer.l"
+#line 369 "../../hw6/lexer.l"
 return TIMES;
-#line 1612 "lex.yy.c"
+#line 1619 "lex.yy.c"
 	YY_BREAK
 	case 10:
 YY_RULE_SETUP
 
-#line 363 "../hw6/lexer.l"
+#line 370 "../../hw6/lexer.l"
 return DIVIDE;
-#line 1619 "lex.yy.c"
+#line 1626 "lex.yy.c"
 	YY_BREAK
 	case 11:
 YY_RULE_SETUP
 
-#line 364 "../hw6/lexer.l"
+#line 371 "../../hw6/lexer.l"
 return EQUALS;
-#line 1626 "lex.yy.c"
+#line 1633 "lex.yy.c"
 	YY_BREAK
 	case 12:
 YY_RULE_SETUP
 
-#line 365 "../hw6/lexer.l"
+#line 372 "../../hw6/lexer.l"
 return LT;
-#line 1633 "lex.yy.c"
+#line 1640 "lex.yy.c"
 	YY_BREAK
 	case 13:
 YY_RULE_SETUP
 
-#line 366 "../hw6/lexer.l"
+#line 373 "../../hw6/lexer.l"
 return GT;
-#line 1640 "lex.yy.c"
+#line 1647 "lex.yy.c"
 	YY_BREAK
 	case 14:
 YY_RULE_SETUP
 
-#line 367 "../hw6/lexer.l"
+#line 374 "../../hw6/lexer.l"
 return LPAREN;
-#line 1647 "lex.yy.c"
+#line 1654 "lex.yy.c"
 	YY_BREAK
 	case 15:
 YY_RULE_SETUP
 
-#line 368 "../hw6/lexer.l"
+#line 375 "../../hw6/lexer.l"
 return RPAREN;
-#line 1654 "lex.yy.c"
+#line 1661 "lex.yy.c"
 	YY_BREAK
 	case 16:
 YY_RULE_SETUP
 
-#line 369 "../hw6/lexer.l"
+#line 376 "../../hw6/lexer.l"
 return LBRACKET;
-#line 1661 "lex.yy.c"
+#line 1668 "lex.yy.c"
 	YY_BREAK
 	case 17:
 YY_RULE_SETUP
 
-#line 370 "../hw6/lexer.l"
+#line 377 "../../hw6/lexer.l"
 return RBRACKET;
-#line 1668 "lex.yy.c"
+#line 1675 "lex.yy.c"
 	YY_BREAK
 	case 18:
 YY_RULE_SETUP
 
-#line 371 "../hw6/lexer.l"
+#line 378 "../../hw6/lexer.l"
 return LBRACE;
-#line 1675 "lex.yy.c"
+#line 1682 "lex.yy.c"
 	YY_BREAK
 	case 19:
 YY_RULE_SETUP
 
-#line 372 "../hw6/lexer.l"
+#line 379 "../../hw6/lexer.l"
 return RBRACE;
-#line 1682 "lex.yy.c"
+#line 1689 "lex.yy.c"
 	YY_BREAK
 	case 20:
 YY_RULE_SETUP
 
-#line 373 "../hw6/lexer.l"
+#line 380 "../../hw6/lexer.l"
 return COMMA;
-#line 1689 "lex.yy.c"
+#line 1696 "lex.yy.c"
 	YY_BREAK
 	case 21:
 YY_RULE_SETUP
 
-#line 374 "../hw6/lexer.l"
+#line 381 "../../hw6/lexer.l"
 return DOT;
-#line 1696 "lex.yy.c"
+#line 1703 "lex.yy.c"
 	YY_BREAK
 	case 22:
 YY_RULE_SETUP
 
-#line 375 "../hw6/lexer.l"
+#line 382 "../../hw6/lexer.l"
 return NUMBER;
-#line 1703 "lex.yy.c"
+#line 1710 "lex.yy.c"
 	YY_BREAK
 	case 23:
 YY_RULE_SETUP
 
-#line 376 "../hw6/lexer.l"
+#line 383 "../../hw6/lexer.l"
 return STRING;
-#line 1710 "lex.yy.c"
+#line 1717 "lex.yy.c"
 	YY_BREAK
 	case 24:
 YY_RULE_SETUP
 
-#line 377 "../hw6/lexer.l"
+#line 384 "../../hw6/lexer.l"
 return keyword_token(yytext);
-#line 1717 "lex.yy.c"
+#line 1724 "lex.yy.c"
 	YY_BREAK
 	case 25:
 /* rule 25 can match eol */
 YY_RULE_SETUP
 
-#line 378 "../hw6/lexer.l"
+#line 385 "../../hw6/lexer.l"
 ;
-#line 1725 "lex.yy.c"
+#line 1732 "lex.yy.c"
 	YY_BREAK
 	case 26:
 YY_RULE_SETUP
 
-#line 379 "../hw6/lexer.l"
+#line 386 "../../hw6/lexer.l"
 {
                             fprintf(stderr, "Lexical error: illegal character '%s'\n", yytext);
                             ++lexical_errors;
                         }
-#line 1735 "lex.yy.c"
+#line 1742 "lex.yy.c"
 	YY_BREAK
 	case 27:
 /* rule 27 can match eol */
@@ -1739,7 +1746,7 @@ YY_RULE_SETUP
 
 ECHO;
 	YY_BREAK
-#line 1743 "lex.yy.c"
+#line 1750 "lex.yy.c"
 	case YY_STATE_EOF(INITIAL):
 		yyterminate();
 
@@ -2791,7 +2798,7 @@ void yyfree (void * ptr ) {
 			free( (char *) ptr );	/* see yyrealloc() for (char *) cast */
 }
 
-#line 384 "../hw6/lexer.l"
+#line 391 "../../hw6/lexer.l"
 
 
 int yylex_dispatch(void)

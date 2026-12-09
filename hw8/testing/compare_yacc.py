@@ -15,6 +15,7 @@ runs a comprehensive behavioral test suite covering:
   7. ST.csv integrity checks (missing ST index, non-symbol ST index != -1)
   8. Right-recursion stress test (flat 10,000-statement list exposing Bison's
      YYMAXDEPTH=10000 stack exhaustion vs GenAI's acceptance)
+  9. Exact row-by-row comparison of parse_tree_g2.csv for every accepted case
 
 Outputs a concise console report and writes structured JSON to
 hw8/testing/r3_behavioral_results.json.
@@ -74,7 +75,8 @@ def compile_binaries(build_dir: Path) -> tuple[Path, Path, Path]:
         (
             "Yacc/Bison parser",
             [
-                "gcc", "-O2", "-D_POSIX_C_SOURCE=200809L", "-std=c11",
+                "gcc", "-O2", "-D_POSIX_C_SOURCE=200809L",
+                "-DHW8_PARSE_TREE_OPERATORS", "-std=c11",
                 "-Wall", "-Wextra", "-Wpedantic",
                 str(YACC_DIR / "y.tab.c"), str(YACC_DIR / "lex.yy.c"),
                 "-o", str(yacc_bin),
@@ -125,6 +127,23 @@ def count_pif_stats(pif_path: Path) -> tuple[int, int]:
     return total, wrappers
 
 
+def read_parse_tree_rows(path: Path) -> list[tuple[int, str, int, int]]:
+    expected = ["Index", "Symbol", "Father Index", "Right Sibling Index"]
+    with path.open(newline="", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        if reader.fieldnames != expected:
+            raise ValueError(f"{path}: unexpected parse-tree CSV header {reader.fieldnames!r}")
+        return [
+            (
+                int(row["Index"]),
+                row["Symbol"],
+                int(row["Father Index"]),
+                int(row["Right Sibling Index"]),
+            )
+            for row in reader
+        ]
+
+
 def run_genai(genai_bin: Path, env_root: Path, pif_path: Path) -> dict:
     out_dir = env_root / "hw8" / "genAI"
     prod_csv = out_dir / "productions_g2.csv"
@@ -135,14 +154,13 @@ def run_genai(genai_bin: Path, env_root: Path, pif_path: Path) -> dict:
     rc, out, err, elapsed = run_cmd([str(genai_bin), "g2", str(pif_path)], cwd=env_root)
 
     productions: list[int] = []
-    tree_nodes = 0
+    tree_rows = None
     if rc == 0 and prod_csv.exists():
         with prod_csv.open(newline="", encoding="utf-8") as f:
             for row in csv.DictReader(f):
                 productions.append(int(row["Production Number"]))
     if rc == 0 and tree_csv.exists():
-        with tree_csv.open(newline="", encoding="utf-8") as f:
-            tree_nodes = sum(1 for _ in csv.DictReader(f))
+        tree_rows = read_parse_tree_rows(tree_csv)
 
     return {
         "exit_code": rc,
@@ -152,19 +170,24 @@ def run_genai(genai_bin: Path, env_root: Path, pif_path: Path) -> dict:
         "unique_productions": sorted(set(productions)),
         "productions_head": productions[:10],
         "productions_tail": productions[-5:],
-        "tree_nodes": tree_nodes,
+        "tree_nodes": len(tree_rows) if tree_rows is not None else 0,
+        "parse_tree_rows": tree_rows,
         "stdout": out.strip(),
         "stderr": err.strip(),
     }
 
 
-def run_yacc(yacc_bin: Path, pif_path: Path, st_path: Path) -> dict:
+def run_yacc(
+    yacc_bin: Path, pif_path: Path, st_path: Path, tree_csv: Path
+) -> dict:
+    tree_csv.unlink(missing_ok=True)
     rc, out, err, elapsed = run_cmd([str(yacc_bin), "--pif", str(pif_path), str(st_path)])
     traces: list[str] = []
     for line in out.splitlines():
         m = TRACE_LINE_RE.match(line.strip())
         if m:
             traces.append(m.group(2))
+    tree_rows = read_parse_tree_rows(tree_csv) if rc == 0 and tree_csv.exists() else None
 
     return {
         "exit_code": rc,
@@ -174,6 +197,8 @@ def run_yacc(yacc_bin: Path, pif_path: Path, st_path: Path) -> dict:
         "traces_head": traces[:10],
         "traces_tail": traces[-5:],
         "logical_op_traces": [t for t in traces if t.startswith("logical_op ->")],
+        "tree_nodes": len(tree_rows) if tree_rows is not None else 0,
+        "parse_tree_rows": tree_rows,
         "stderr": err.strip(),
     }
 
@@ -211,11 +236,21 @@ def main() -> int:
         ) -> None:
             tokens, wrappers = count_pif_stats(pif_path)
             g = run_genai(genai_bin, env_root, pif_path)
-            y = run_yacc(yacc_bin, pif_path, st_path)
+            y = run_yacc(
+                yacc_bin,
+                pif_path,
+                st_path,
+                yacc_bin.parent / "parse_tree_g2.csv",
+            )
 
             invariant_ok = None
+            parse_tree_csv_match = None
             if g["accepted"] and y["accepted"]:
                 invariant_ok = (g["production_count"] - wrappers) == y["reduction_count"]
+                parse_tree_csv_match = (
+                    g["parse_tree_rows"] is not None
+                    and g["parse_tree_rows"] == y["parse_tree_rows"]
+                )
 
             coverage_missing: list[int] = []
             if check_full_coverage:
@@ -225,6 +260,7 @@ def main() -> int:
                 g["accepted"] == expect_genai
                 and y["accepted"] == expect_yacc
                 and (invariant_ok is not False)
+                and (parse_tree_csv_match is not False)
                 and (not coverage_missing)
             )
 
@@ -236,10 +272,15 @@ def main() -> int:
                 "wrapper_tokens": wrappers,
                 "expect_genai": expect_genai,
                 "expect_yacc": expect_yacc,
-                "genai": {k: v for k, v in g.items() if k != "unique_productions"},
+                "genai": {
+                    k: v
+                    for k, v in g.items()
+                    if k not in ("unique_productions", "parse_tree_rows")
+                },
                 "genai_unique_production_count": len(g["unique_productions"]),
-                "yacc": y,
+                "yacc": {k: v for k, v in y.items() if k != "parse_tree_rows"},
                 "derivation_count_invariant_holds": invariant_ok,
+                "parse_tree_csv_match": parse_tree_csv_match,
                 "coverage_missing_productions": coverage_missing,
                 "status": "PASS" if ok else "FAIL",
             }
@@ -254,7 +295,7 @@ def main() -> int:
             )
             print(
                 f"       Yacc : accepted={y['accepted']} reductions={y['reduction_count']} "
-                f"time={y['elapsed_sec']:.4f}s"
+                f"tree_nodes={y['tree_nodes']} time={y['elapsed_sec']:.4f}s"
                 + (f" err={y['stderr']!r}" if y["stderr"] else "")
             )
             if invariant_ok is not None:
@@ -262,6 +303,30 @@ def main() -> int:
                     f"       Count invariant: {g['production_count']} - {wrappers} "
                     f"== {y['reduction_count']} ({'OK' if invariant_ok else 'MISMATCH'})"
                 )
+                if parse_tree_csv_match:
+                    print(
+                        f"       Parse-tree CSV: exact row match "
+                        f"({g['tree_nodes']} rows)"
+                    )
+                else:
+                    print("       Parse-tree CSV: MISMATCH")
+                    genai_rows = g["parse_tree_rows"] or []
+                    yacc_rows = y["parse_tree_rows"] or []
+                    for row_number, (genai_row, yacc_row) in enumerate(
+                        zip(genai_rows, yacc_rows), start=1
+                    ):
+                        if genai_row != yacc_row:
+                            print(
+                                f"         First difference at row {row_number}: "
+                                f"GenAI={genai_row!r}, Yacc={yacc_row!r}"
+                            )
+                            break
+                    else:
+                        if len(genai_rows) != len(yacc_rows):
+                            print(
+                                f"         Row counts differ: GenAI={len(genai_rows)}, "
+                                f"Yacc={len(yacc_rows)}"
+                            )
             if check_full_coverage:
                 print(
                     f"       Grammar coverage: {len(g['unique_productions'])}/87 productions "

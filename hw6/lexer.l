@@ -298,6 +298,13 @@ int pif_next_token(void)
                 ++lexical_errors;
                 token = YYUNDEF;
             } else {
+#ifdef HW8_PARSE_TREE_OPERATORS
+                if (category_token == AND) {
+                    yylval.token_variant = strcmp(fields[1], "&&") == 0;
+                } else if (category_token == OR) {
+                    yylval.token_variant = strcmp(fields[1], "||") == 0;
+                }
+#endif
                 token = category_token;
             }
         }

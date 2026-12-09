@@ -3,10 +3,11 @@ HW8 HANDOFF NOTES & INSTRUCTIONS FOR APOR
 
 Hi Apor,
 
-I finished Requirement 3 and merged it into `hw8/DOCUMENTATION.txt`. All of
-your R1 and R2 work (`hw8/genAI/main.c`, `hw8/professional yacc/*`,
-`hw8/testing/compare_outputs.py`, `hw8/LUCIAN.txt`, and all sample inputs) was
-kept 100% untouched so the comparison reflects our exact delivered parsers.
+Requirement 3 is documented in `hw8/DOCUMENTATION.txt`. The GenAI C parser and
+R2 CSV comparator remain unchanged. Since the original handoff, the Yacc parser
+has been updated to produce a matching parse-tree CSV, and the behavioral test
+now compares those CSV rows. The benchmark figures below predate that Yacc
+change and should be treated as trace-only baseline results.
 
 
 1. WHAT WAS CHANGED / ADDED
@@ -63,7 +64,8 @@ Added under hw8/testing/:
 ------------------------------------------------
 
 All commands below assume you are in the `hw8` directory (`cd LFTC/hw8`).
-None of the scripts modify checked-in source or output files.
+Scripts build binaries and test outputs in temporary directories; the
+comparison and benchmark scripts also refresh their JSON result reports.
 
 A. Verify R2 baseline (5/5 tests, ~2 sec):
    python3 testing/compare_outputs.py
@@ -79,7 +81,8 @@ C. Run R3.3 & R3.4 full benchmark suite (~5-8 min total; updates
 
 D. Fast live demo (~2 sec) for showing the professor during the lab defense:
    gcc -O2 -std=c11 -Wall -Wextra -Wpedantic genAI/main.c -o /tmp/c_parser
-   gcc -O2 -D_POSIX_C_SOURCE=200809L -std=c11 -Wall -Wextra -Wpedantic \
+   gcc -O2 -D_POSIX_C_SOURCE=200809L -DHW8_PARSE_TREE_OPERATORS \
+     -std=c11 -Wall -Wextra -Wpedantic \
      "professional yacc/y.tab.c" "professional yacc/lex.yy.c" \
      -o /tmp/hw8_parser
 
@@ -132,7 +135,11 @@ D. Fast live demo (~2 sec) for showing the professor during the lab defense:
     722 - 96 == 626. The difference is exactly the `<id>`, `<number>`,
     `<string>` wrapper rules in `g2.txt` that `parser.y` does not wrap.
     GenAI outputs leftmost rule numbers + Father/Right-Sibling tree CSVs; Yacc
-    streams reverse rightmost reduction strings to stdout with no parse tree.
+    streams reverse rightmost reduction strings to stdout and writes a matching
+    Father/Right-Sibling parse-tree CSV.
+    `testing/compare_yacc.py` compares the parse-tree CSV rows exactly for each
+    input accepted by both parsers; it checks production/reduction counts
+    separately because Yacc does not write a production-sequence CSV.
   - Six real divergences we proved:
     1. Error diagnostics & partial output: GenAI gives exact nonterminal /
        expected token / token index and writes no output on error; Yacc prints
@@ -147,13 +154,17 @@ D. Fast live demo (~2 sec) for showing the professor during the lab defense:
     4. Logical operators: `g2.txt` separates `"and"`, `"or"`, `"&&"`, `"||"`
        (rules 84-87), while `hw6/lexer.l` collapses `"&&"` -> `AND` and
        `"||"` -> `OR` (`parser.y` traces them as `and`/`or`).
-    5. Output artifacts: GenAI builds a full parse tree CSV; Yacc streams a
-       flat trace only.
+    5. Output artifacts: GenAI writes production-sequence and parse-tree CSVs;
+       Yacc writes a parse-tree CSV and streams reduction traces to stdout.
     6. Right-recursion stack limit: on 10,000 flat statements, GenAI accepts
        while Yacc fails with `Syntax error: memory exhausted` (`YYMAXDEPTH =
        10000`).
 
-3.3 Compilation, Execution Time & Memory (measured on Ryzen 7 3750H, gcc 15.2)
+3.3 Compilation, Execution Time & Memory (historical trace-only baseline)
+    (measured on Ryzen 7 3750H, gcc 15.2)
+    These figures were recorded before Yacc parse-tree generation was added.
+    They do not measure the current tree-producing parser; rerun the benchmark
+    and account for Yacc's tree CSV before making current performance claims.
   - Compilation (`gcc -O2`, 5 runs):
       GenAI (`main.c`):               3.0980 s median (main.o: 1.6798 s)
       Yacc (`y.tab.c` + `lex.yy.c`):  1.7277 s median (y.tab.o: 0.3683 s)
@@ -175,7 +186,7 @@ D. Fast live demo (~2 sec) for showing the professor during the lab defense:
       * 100k stmts (948.9k tokens): GenAI 22.23 s | Yacc 1.37 s (file) / 1.22 s (null) -> 16.3x / 18.3x
       * 200k stmts ( 1.90M tokens): GenAI 44.63 s | Yacc 2.89 s (file) / 2.55 s (null) -> 15.4x / 17.5x
   - Peak Memory (RSS at 200,000 statements):
-      Yacc  :   1,828 KB (~1.8 MB, constant across all sizes!)
+      Yacc  :   1,828 KB (~1.8 MB, constant across all sizes in the baseline)
       GenAI : 732,196 KB (~715 MB, 400.5x more RAM — stores 8.37M tree nodes
               and writes 334 MB of CSVs)
 
@@ -209,13 +220,12 @@ A: `genAI/main.c` lines 1556-1574 walk `father_index` up to the root on every
    cache). Structuring into functions/loops bounds tree depth (~50-100),
    cutting runtime by 43.5x on the exact same token count.
 
-Q: Is the runtime comparison fair if GenAI builds a parse tree and Yacc only
-   prints reductions?
-A: We explicitly account for this in Section 3.3: we timed Yacc both writing
-   its full trace to disk (241 MB at 200k vs. GenAI's 334 MB CSVs) and to
-   `/dev/null`, and explained that part of GenAI's runtime and all of its
-   715 MB RSS come from retaining the full Father/Right-Sibling tree in memory
-   plus linear `strcmp` lookups and per-node `malloc`/`free`.
+Q: Do the recorded runtime and memory figures describe the current Yacc parser?
+A: No. Those measurements predate Yacc's parse-tree construction and CSV
+   output. The current behavioral suite compares Yacc's tree CSV against
+   GenAI's for every shared valid case, but the benchmark tables must be
+   regenerated before using them to compare current runtime, memory, or output
+   volume.
 
 
 5. FINAL SUBMISSION CHECKLIST

@@ -69,7 +69,9 @@
 /* First part of user prologue.  */
 #line 1 "parser.y"
 
+#include <stdbool.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define yylex yylex_dispatch
@@ -79,6 +81,21 @@ extern int lexical_errors;
 int pif_open(const char *pif_path, const char *st_path);
 void pif_close(void);
 
+typedef struct TreeNode TreeNode;
+
+struct TreeNode {
+    char *symbol;
+    TreeNode **children;
+    size_t child_count;
+    int index;
+    int father_index;
+    int right_sibling_index;
+    TreeNode *allocated_next;
+};
+
+static TreeNode *allocated_nodes;
+static TreeNode *tree_root;
+static int tree_allocation_failed;
 static int syntax_errors;
 static int production_number;
 
@@ -87,13 +104,261 @@ static void trace(const char *production)
     printf("%d. %s\n", ++production_number, production);
 }
 
+static void *tree_allocate(size_t size)
+{
+    void *memory = malloc(size);
+    if (memory == NULL) {
+        fprintf(stderr, "Unable to allocate memory for parse tree\n");
+        tree_allocation_failed = 1;
+        return NULL;
+    }
+    return memory;
+}
+
+static char *tree_copy_string(const char *text)
+{
+    size_t length = strlen(text);
+    char *copy = tree_allocate(length + 1);
+    if (copy != NULL) {
+        memcpy(copy, text, length + 1);
+    }
+    return copy;
+}
+
+static TreeNode *tree_node(const char *symbol, size_t child_count,
+                           TreeNode *const children[])
+{
+    TreeNode *node = tree_allocate(sizeof(*node));
+    if (node == NULL) {
+        return NULL;
+    }
+    *node = (TreeNode){0};
+    node->symbol = tree_copy_string(symbol);
+    if (node->symbol == NULL) {
+        free(node);
+        return NULL;
+    }
+    if (child_count > 0) {
+        if (child_count > (size_t)-1 / sizeof(*node->children)) {
+            fprintf(stderr, "Parse tree node has too many children\n");
+            free(node->symbol);
+            free(node);
+            tree_allocation_failed = 1;
+            return NULL;
+        }
+        node->children = tree_allocate(child_count * sizeof(*node->children));
+        if (node->children == NULL) {
+            free(node->symbol);
+            free(node);
+            return NULL;
+        }
+        for (size_t i = 0; i < child_count; i++) {
+            if (children[i] == NULL) {
+                fprintf(stderr, "Missing parse tree child for %s\n", symbol);
+                free(node->children);
+                free(node->symbol);
+                free(node);
+                tree_allocation_failed = 1;
+                return NULL;
+            }
+            node->children[i] = children[i];
+        }
+    }
+    node->child_count = child_count;
+    node->right_sibling_index = -1;
+    node->allocated_next = allocated_nodes;
+    allocated_nodes = node;
+    return node;
+}
+
+#define NODE0(name) tree_node((name), 0, NULL)
+#define NODE1(name, a) tree_node((name), 1, (TreeNode *[]){(a)})
+#define NODE2(name, a, b) tree_node((name), 2, (TreeNode *[]){(a), (b)})
+#define NODE3(name, a, b, c) \
+    tree_node((name), 3, (TreeNode *[]){(a), (b), (c)})
+#define NODE4(name, a, b, c, d) \
+    tree_node((name), 4, (TreeNode *[]){(a), (b), (c), (d)})
+#define NODE5(name, a, b, c, d, e) \
+    tree_node((name), 5, (TreeNode *[]){(a), (b), (c), (d), (e)})
+#define NODE6(name, a, b, c, d, e, f) \
+    tree_node((name), 6, (TreeNode *[]){(a), (b), (c), (d), (e), (f)})
+#define NODE7(name, a, b, c, d, e, f, g) \
+    tree_node((name), 7, (TreeNode *[]){(a), (b), (c), (d), (e), (f), (g)})
+#define NODE8(name, a, b, c, d, e, f, g, h) \
+    tree_node((name), 8, (TreeNode *[]){(a), (b), (c), (d), (e), (f), (g), (h)})
+#define NODE9(name, a, b, c, d, e, f, g, h, i) \
+    tree_node((name), 9, (TreeNode *[]){(a), (b), (c), (d), (e), (f), (g), (h), (i)})
+#define LEAF(symbol) NODE0(symbol)
+#define ID_NODE() NODE1("<id>", LEAF("id"))
+#define NUMBER_NODE() NODE1("<number>", LEAF("number"))
+#define STRING_NODE() NODE1("<string>", LEAF("string"))
+
+typedef struct {
+    TreeNode *node;
+    int father_index;
+} PendingNode;
+
+static bool pending_push(PendingNode **items, size_t *count, size_t *capacity,
+                         TreeNode *node, int father_index)
+{
+    if (*count == *capacity) {
+        size_t new_capacity = *capacity == 0 ? 32 : *capacity * 2;
+        PendingNode *new_items;
+        if (new_capacity < *capacity ||
+            new_capacity > (size_t)-1 / sizeof(**items)) {
+            return false;
+        }
+        new_items = realloc(*items, new_capacity * sizeof(**items));
+        if (new_items == NULL) {
+            return false;
+        }
+        *items = new_items;
+        *capacity = new_capacity;
+    }
+    (*items)[(*count)++] = (PendingNode){node, father_index};
+    return true;
+}
+
+static bool ordered_append(TreeNode ***items, size_t *count, size_t *capacity,
+                           TreeNode *node)
+{
+    if (*count == *capacity) {
+        size_t new_capacity = *capacity == 0 ? 32 : *capacity * 2;
+        TreeNode **new_items;
+        if (new_capacity < *capacity ||
+            new_capacity > (size_t)-1 / sizeof(**items)) {
+            return false;
+        }
+        new_items = realloc(*items, new_capacity * sizeof(**items));
+        if (new_items == NULL) {
+            return false;
+        }
+        *items = new_items;
+        *capacity = new_capacity;
+    }
+    (*items)[(*count)++] = node;
+    return true;
+}
+
+static bool csv_write_symbol(FILE *output, const char *symbol)
+{
+    bool quote = strpbrk(symbol, ",\"\r\n") != NULL;
+    if (quote && fputc('"', output) == EOF) {
+        return false;
+    }
+    for (const char *p = symbol; *p != '\0'; p++) {
+        if (*p == '"' && fputc('"', output) == EOF) {
+            return false;
+        }
+        if (fputc((unsigned char)*p, output) == EOF) {
+            return false;
+        }
+    }
+    return !quote || fputc('"', output) != EOF;
+}
+
+static bool write_parse_tree(const char *path, TreeNode *root)
+{
+    PendingNode *pending = NULL;
+    size_t pending_count = 0;
+    size_t pending_capacity = 0;
+    TreeNode **ordered = NULL;
+    size_t ordered_count = 0;
+    size_t ordered_capacity = 0;
+    FILE *output = NULL;
+    bool success = false;
+
+    if (root == NULL ||
+        !ordered_append(&ordered, &ordered_count, &ordered_capacity, root) ||
+        !pending_push(&pending, &pending_count, &pending_capacity, root, -1)) {
+        fprintf(stderr, "Unable to initialize parse-tree traversal\n");
+        goto cleanup;
+    }
+    root->index = 1;
+    root->father_index = -1;
+
+    while (pending_count > 0) {
+        PendingNode current = pending[--pending_count];
+        if (current.node->child_count > (size_t)2147483647 - ordered_count) {
+            fprintf(stderr, "Parse tree has too many nodes\n");
+            goto cleanup;
+        }
+        for (size_t i = 0; i < current.node->child_count; i++) {
+            TreeNode *child = current.node->children[i];
+            child->index = (int)(ordered_count + 1);
+            child->father_index = current.node->index;
+            if (!ordered_append(&ordered, &ordered_count, &ordered_capacity,
+                                child)) {
+                fprintf(stderr, "Unable to index parse tree\n");
+                goto cleanup;
+            }
+        }
+        for (size_t i = current.node->child_count; i > 0; i--) {
+            if (!pending_push(&pending, &pending_count, &pending_capacity,
+                              current.node->children[i - 1],
+                              current.node->index)) {
+                fprintf(stderr, "Unable to traverse parse tree\n");
+                goto cleanup;
+            }
+        }
+        for (size_t i = 0; i + 1 < current.node->child_count; i++) {
+            current.node->children[i]->right_sibling_index =
+                current.node->children[i + 1]->index;
+        }
+    }
+
+    output = fopen(path, "w");
+    if (output == NULL) {
+        perror(path);
+        goto cleanup;
+    }
+    if (fprintf(output,
+                "Index,Symbol,Father Index,Right Sibling Index\n") < 0) {
+        goto cleanup;
+    }
+    for (size_t i = 0; i < ordered_count; i++) {
+        TreeNode *node = ordered[i];
+        if (fprintf(output, "%d,", node->index) < 0 ||
+            !csv_write_symbol(output, node->symbol) ||
+            fprintf(output, ",%d,%d\n", node->father_index,
+                    node->right_sibling_index) < 0) {
+            goto cleanup;
+        }
+    }
+    success = !ferror(output);
+
+cleanup:
+    if (output != NULL && fclose(output) != 0) {
+        perror(path);
+        success = false;
+    }
+    free(pending);
+    free(ordered);
+    if (!success) {
+        fprintf(stderr, "Unable to write parse tree: %s\n", path);
+    }
+    return success;
+}
+
+static void free_tree_nodes(void)
+{
+    while (allocated_nodes != NULL) {
+        TreeNode *node = allocated_nodes;
+        allocated_nodes = node->allocated_next;
+        free(node->children);
+        free(node->symbol);
+        free(node);
+    }
+    tree_root = NULL;
+}
+
 void yyerror(const char *message)
 {
     fprintf(stderr, "Syntax error: %s\n", message);
     ++syntax_errors;
 }
 
-#line 97 "y.tab.c"
+#line 362 "y.tab.c"
 
 # ifndef YY_CAST
 #  ifdef __cplusplus
@@ -222,7 +487,17 @@ extern int yydebug;
 
 /* Value type.  */
 #if ! defined YYSTYPE && ! defined YYSTYPE_IS_DECLARED
-typedef int YYSTYPE;
+union YYSTYPE
+{
+#line 292 "parser.y"
+
+    void *node;
+    int token_variant;
+
+#line 498 "y.tab.c"
+
+};
+typedef union YYSTYPE YYSTYPE;
 # define YYSTYPE_IS_TRIVIAL 1
 # define YYSTYPE_IS_DECLARED 1
 #endif
@@ -713,15 +988,15 @@ static const yytype_int8 yytranslate[] =
 /* YYRLINE[YYN] -- Source line where rule number YYN was defined.  */
 static const yytype_int16 yyrline[] =
 {
-       0,    39,    39,    43,    48,    50,    55,    57,    59,    61,
-      63,    65,    67,    72,    74,    76,    81,    83,    88,    93,
-      98,   103,   105,   110,   112,   117,   122,   124,   129,   134,
-     139,   144,   149,   151,   156,   158,   163,   168,   170,   175,
-     177,   179,   181,   183,   185,   190,   195,   197,   202,   204,
-     209,   214,   216,   221,   223,   228,   230,   232,   237,   239,
-     241,   246,   251,   253,   258,   260,   262,   267,   269,   274,
-     276,   281,   286,   288,   293,   298,   300,   305,   310,   312,
-     317,   319,   324,   329,   331
+       0,   321,   321,   325,   334,   339,   347,   349,   351,   353,
+     355,   357,   359,   364,   370,   376,   385,   387,   392,   401,
+     410,   415,   417,   422,   424,   429,   438,   440,   445,   454,
+     459,   464,   469,   471,   476,   481,   489,   494,   496,   501,
+     503,   505,   507,   509,   511,   516,   521,   523,   528,   530,
+     535,   540,   542,   547,   549,   554,   556,   558,   563,   565,
+     567,   572,   577,   579,   584,   586,   588,   593,   595,   600,
+     602,   607,   612,   614,   619,   628,   630,   635,   640,   642,
+     647,   649,   654,   659,   661
 };
 #endif
 
@@ -1400,500 +1675,554 @@ yyreduce:
   YY_REDUCE_PRINT (yyn);
   switch (yyn)
     {
+  case 2: /* empty: %empty  */
+#line 321 "parser.y"
+      { (yyval.node) = NULL; }
+#line 1682 "y.tab.c"
+    break;
+
   case 3: /* program: statements  */
-#line 44 "parser.y"
-      { trace("program -> statements"); }
-#line 1407 "y.tab.c"
+#line 326 "parser.y"
+      {
+          (yyval.node) = NODE1("<program>", (yyvsp[0].node));
+          tree_root = (yyval.node);
+          trace("program -> statements");
+      }
+#line 1692 "y.tab.c"
     break;
 
   case 4: /* statements: statement statements  */
-#line 49 "parser.y"
-      { trace("statements -> statement statements"); }
-#line 1413 "y.tab.c"
-    break;
-
-  case 5: /* statements: empty  */
-#line 51 "parser.y"
-      { trace("statements -> epsilon"); }
-#line 1419 "y.tab.c"
-    break;
-
-  case 6: /* statement: init  */
-#line 56 "parser.y"
-      { trace("statement -> init"); }
-#line 1425 "y.tab.c"
-    break;
-
-  case 7: /* statement: load  */
-#line 58 "parser.y"
-      { trace("statement -> load"); }
-#line 1431 "y.tab.c"
-    break;
-
-  case 8: /* statement: assign  */
-#line 60 "parser.y"
-      { trace("statement -> assign"); }
-#line 1437 "y.tab.c"
-    break;
-
-  case 9: /* statement: save  */
-#line 62 "parser.y"
-      { trace("statement -> save"); }
-#line 1443 "y.tab.c"
-    break;
-
-  case 10: /* statement: if_stmt  */
-#line 64 "parser.y"
-      { trace("statement -> if"); }
-#line 1449 "y.tab.c"
-    break;
-
-  case 11: /* statement: for_stmt  */
-#line 66 "parser.y"
-      { trace("statement -> for"); }
-#line 1455 "y.tab.c"
-    break;
-
-  case 12: /* statement: function  */
-#line 68 "parser.y"
-      { trace("statement -> function"); }
-#line 1461 "y.tab.c"
-    break;
-
-  case 13: /* init: IMAGE ID LBRACKET index COMMA index RBRACKET  */
-#line 73 "parser.y"
-      { trace("init -> image ID [ index , index ]"); }
-#line 1467 "y.tab.c"
-    break;
-
-  case 14: /* init: ARRAY ID LBRACKET index RBRACKET  */
-#line 75 "parser.y"
-      { trace("init -> array ID [ index ]"); }
-#line 1473 "y.tab.c"
-    break;
-
-  case 15: /* init: PIXEL ID LBRACKET index COMMA index COMMA index pixel_init_tail  */
-#line 77 "parser.y"
-      { trace("init -> pixel ID [ index , index , index pixel_init_tail"); }
-#line 1479 "y.tab.c"
-    break;
-
-  case 16: /* pixel_init_tail: RBRACKET  */
-#line 82 "parser.y"
-      { trace("pixel_init_tail -> ]"); }
-#line 1485 "y.tab.c"
-    break;
-
-  case 17: /* pixel_init_tail: COMMA index RBRACKET  */
-#line 84 "parser.y"
-      { trace("pixel_init_tail -> , index ]"); }
-#line 1491 "y.tab.c"
-    break;
-
-  case 18: /* load: LOAD LPAREN ID COMMA STRING RPAREN  */
-#line 89 "parser.y"
-      { trace("load -> load ( ID , string )"); }
-#line 1497 "y.tab.c"
-    break;
-
-  case 19: /* save: SAVE LPAREN ID COMMA STRING RPAREN  */
-#line 94 "parser.y"
-      { trace("save -> save ( ID , string )"); }
-#line 1503 "y.tab.c"
-    break;
-
-  case 20: /* assign: ID assign_tail  */
-#line 99 "parser.y"
-      { trace("assign -> ID assign_tail"); }
-#line 1509 "y.tab.c"
-    break;
-
-  case 21: /* assign_tail: EQUALS expression  */
-#line 104 "parser.y"
-      { trace("assign_tail -> = expression"); }
-#line 1515 "y.tab.c"
-    break;
-
-  case 22: /* assign_tail: LBRACKET index RBRACKET assign_index_tail  */
-#line 106 "parser.y"
-      { trace("assign_tail -> [ index ] assign_index_tail"); }
-#line 1521 "y.tab.c"
-    break;
-
-  case 23: /* assign_index_tail: EQUALS expression  */
-#line 111 "parser.y"
-      { trace("assign_index_tail -> = expression"); }
-#line 1527 "y.tab.c"
-    break;
-
-  case 24: /* assign_index_tail: LBRACKET index RBRACKET EQUALS expression  */
-#line 113 "parser.y"
-      { trace("assign_index_tail -> [ index ] = expression"); }
-#line 1533 "y.tab.c"
-    break;
-
-  case 25: /* if_stmt: IF logical_expression LBRACE statements RBRACE else_opt  */
-#line 118 "parser.y"
-      { trace("if -> if logical_expression { statements } else_opt"); }
-#line 1539 "y.tab.c"
-    break;
-
-  case 26: /* else_opt: ELSE LBRACE statements RBRACE  */
-#line 123 "parser.y"
-      { trace("else_opt -> else { statements }"); }
-#line 1545 "y.tab.c"
-    break;
-
-  case 27: /* else_opt: empty  */
-#line 125 "parser.y"
-      { trace("else_opt -> epsilon"); }
-#line 1551 "y.tab.c"
-    break;
-
-  case 28: /* for_stmt: FOR ID IN index LBRACE statements RBRACE  */
-#line 130 "parser.y"
-      { trace("for -> for ID in index { statements }"); }
-#line 1557 "y.tab.c"
-    break;
-
-  case 29: /* expression: logical_expression  */
-#line 135 "parser.y"
-      { trace("expression -> logical_expression"); }
-#line 1563 "y.tab.c"
-    break;
-
-  case 30: /* logical_expression: logical_expression_base logical_expression_tail  */
-#line 140 "parser.y"
-      { trace("logical_expression -> logical_expression_base logical_expression_tail"); }
-#line 1569 "y.tab.c"
-    break;
-
-  case 31: /* logical_expression_base: comparison_expression  */
-#line 145 "parser.y"
-      { trace("logical_expression_base -> comparison_expression"); }
-#line 1575 "y.tab.c"
-    break;
-
-  case 32: /* logical_expression_tail: logical_op logical_expression_base logical_expression_tail  */
-#line 150 "parser.y"
-      { trace("logical_expression_tail -> logical_op logical_expression_base logical_expression_tail"); }
-#line 1581 "y.tab.c"
-    break;
-
-  case 33: /* logical_expression_tail: empty  */
-#line 152 "parser.y"
-      { trace("logical_expression_tail -> epsilon"); }
-#line 1587 "y.tab.c"
-    break;
-
-  case 34: /* logical_op: AND  */
-#line 157 "parser.y"
-      { trace("logical_op -> and"); }
-#line 1593 "y.tab.c"
-    break;
-
-  case 35: /* logical_op: OR  */
-#line 159 "parser.y"
-      { trace("logical_op -> or"); }
-#line 1599 "y.tab.c"
-    break;
-
-  case 36: /* comparison_expression: arithmetic_expression comparison_tail  */
-#line 164 "parser.y"
-      { trace("comparison_expression -> arithmetic_expression comparison_tail"); }
-#line 1605 "y.tab.c"
-    break;
-
-  case 37: /* comparison_tail: comp_op arithmetic_expression  */
-#line 169 "parser.y"
-      { trace("comparison_tail -> comp_op arithmetic_expression"); }
-#line 1611 "y.tab.c"
-    break;
-
-  case 38: /* comparison_tail: empty  */
-#line 171 "parser.y"
-      { trace("comparison_tail -> epsilon"); }
-#line 1617 "y.tab.c"
-    break;
-
-  case 39: /* comp_op: EQ  */
-#line 176 "parser.y"
-      { trace("comp_op -> =="); }
-#line 1623 "y.tab.c"
-    break;
-
-  case 40: /* comp_op: NE  */
-#line 178 "parser.y"
-      { trace("comp_op -> !="); }
-#line 1629 "y.tab.c"
-    break;
-
-  case 41: /* comp_op: LT  */
-#line 180 "parser.y"
-      { trace("comp_op -> <"); }
-#line 1635 "y.tab.c"
-    break;
-
-  case 42: /* comp_op: LE  */
-#line 182 "parser.y"
-      { trace("comp_op -> <="); }
-#line 1641 "y.tab.c"
-    break;
-
-  case 43: /* comp_op: GT  */
-#line 184 "parser.y"
-      { trace("comp_op -> >"); }
-#line 1647 "y.tab.c"
-    break;
-
-  case 44: /* comp_op: GE  */
-#line 186 "parser.y"
-      { trace("comp_op -> >="); }
-#line 1653 "y.tab.c"
-    break;
-
-  case 45: /* arithmetic_expression: term arithmetic_expression_tail  */
-#line 191 "parser.y"
-      { trace("arithmetic_expression -> term arithmetic_expression_tail"); }
-#line 1659 "y.tab.c"
-    break;
-
-  case 46: /* arithmetic_expression_tail: additive_operator term arithmetic_expression_tail  */
-#line 196 "parser.y"
-      { trace("arithmetic_expression_tail -> additive_operator term arithmetic_expression_tail"); }
-#line 1665 "y.tab.c"
-    break;
-
-  case 47: /* arithmetic_expression_tail: empty  */
-#line 198 "parser.y"
-      { trace("arithmetic_expression_tail -> epsilon"); }
-#line 1671 "y.tab.c"
-    break;
-
-  case 48: /* additive_operator: PLUS  */
-#line 203 "parser.y"
-      { trace("additive_operator -> +"); }
-#line 1677 "y.tab.c"
-    break;
-
-  case 49: /* additive_operator: MINUS  */
-#line 205 "parser.y"
-      { trace("additive_operator -> -"); }
-#line 1683 "y.tab.c"
-    break;
-
-  case 50: /* term: factor term_tail  */
-#line 210 "parser.y"
-      { trace("term -> factor term_tail"); }
-#line 1689 "y.tab.c"
-    break;
-
-  case 51: /* term_tail: multiplicative_operator factor term_tail  */
-#line 215 "parser.y"
-      { trace("term_tail -> multiplicative_operator factor term_tail"); }
-#line 1695 "y.tab.c"
-    break;
-
-  case 52: /* term_tail: empty  */
-#line 217 "parser.y"
-      { trace("term_tail -> epsilon"); }
+#line 335 "parser.y"
+      {
+          (yyval.node) = NODE2("<statements>", (yyvsp[-1].node), (yyvsp[0].node));
+          trace("statements -> statement statements");
+      }
 #line 1701 "y.tab.c"
     break;
 
+  case 5: /* statements: empty  */
+#line 340 "parser.y"
+      {
+          (yyval.node) = NODE0("<statements>");
+          trace("statements -> epsilon");
+      }
+#line 1710 "y.tab.c"
+    break;
+
+  case 6: /* statement: init  */
+#line 348 "parser.y"
+      { (yyval.node) = NODE1("<statement>", (yyvsp[0].node)); trace("statement -> init"); }
+#line 1716 "y.tab.c"
+    break;
+
+  case 7: /* statement: load  */
+#line 350 "parser.y"
+      { (yyval.node) = NODE1("<statement>", (yyvsp[0].node)); trace("statement -> load"); }
+#line 1722 "y.tab.c"
+    break;
+
+  case 8: /* statement: assign  */
+#line 352 "parser.y"
+      { (yyval.node) = NODE1("<statement>", (yyvsp[0].node)); trace("statement -> assign"); }
+#line 1728 "y.tab.c"
+    break;
+
+  case 9: /* statement: save  */
+#line 354 "parser.y"
+      { (yyval.node) = NODE1("<statement>", (yyvsp[0].node)); trace("statement -> save"); }
+#line 1734 "y.tab.c"
+    break;
+
+  case 10: /* statement: if_stmt  */
+#line 356 "parser.y"
+      { (yyval.node) = NODE1("<statement>", (yyvsp[0].node)); trace("statement -> if"); }
+#line 1740 "y.tab.c"
+    break;
+
+  case 11: /* statement: for_stmt  */
+#line 358 "parser.y"
+      { (yyval.node) = NODE1("<statement>", (yyvsp[0].node)); trace("statement -> for"); }
+#line 1746 "y.tab.c"
+    break;
+
+  case 12: /* statement: function  */
+#line 360 "parser.y"
+      { (yyval.node) = NODE1("<statement>", (yyvsp[0].node)); trace("statement -> function"); }
+#line 1752 "y.tab.c"
+    break;
+
+  case 13: /* init: IMAGE ID LBRACKET index COMMA index RBRACKET  */
+#line 365 "parser.y"
+      {
+          (yyval.node) = NODE7("<init>", LEAF("image"), ID_NODE(), LEAF("["),
+                     (yyvsp[-3].node), LEAF(","), (yyvsp[-1].node), LEAF("]"));
+          trace("init -> image ID [ index , index ]");
+      }
+#line 1762 "y.tab.c"
+    break;
+
+  case 14: /* init: ARRAY ID LBRACKET index RBRACKET  */
+#line 371 "parser.y"
+      {
+          (yyval.node) = NODE5("<init>", LEAF("array"), ID_NODE(), LEAF("["),
+                     (yyvsp[-1].node), LEAF("]"));
+          trace("init -> array ID [ index ]");
+      }
+#line 1772 "y.tab.c"
+    break;
+
+  case 15: /* init: PIXEL ID LBRACKET index COMMA index COMMA index pixel_init_tail  */
+#line 377 "parser.y"
+      {
+          (yyval.node) = NODE9("<init>", LEAF("pixel"), ID_NODE(), LEAF("["),
+                     (yyvsp[-5].node), LEAF(","), (yyvsp[-3].node), LEAF(","), (yyvsp[-1].node), (yyvsp[0].node));
+          trace("init -> pixel ID [ index , index , index pixel_init_tail");
+      }
+#line 1782 "y.tab.c"
+    break;
+
+  case 16: /* pixel_init_tail: RBRACKET  */
+#line 386 "parser.y"
+      { (yyval.node) = NODE1("<pixel_init_tail>", LEAF("]")); trace("pixel_init_tail -> ]"); }
+#line 1788 "y.tab.c"
+    break;
+
+  case 17: /* pixel_init_tail: COMMA index RBRACKET  */
+#line 388 "parser.y"
+      { (yyval.node) = NODE3("<pixel_init_tail>", LEAF(","), (yyvsp[-1].node), LEAF("]")); trace("pixel_init_tail -> , index ]"); }
+#line 1794 "y.tab.c"
+    break;
+
+  case 18: /* load: LOAD LPAREN ID COMMA STRING RPAREN  */
+#line 393 "parser.y"
+      {
+          (yyval.node) = NODE6("<load>", LEAF("load"), LEAF("("), ID_NODE(),
+                     LEAF(","), STRING_NODE(), LEAF(")"));
+          trace("load -> load ( ID , string )");
+      }
+#line 1804 "y.tab.c"
+    break;
+
+  case 19: /* save: SAVE LPAREN ID COMMA STRING RPAREN  */
+#line 402 "parser.y"
+      {
+          (yyval.node) = NODE6("<save>", LEAF("save"), LEAF("("), ID_NODE(),
+                     LEAF(","), STRING_NODE(), LEAF(")"));
+          trace("save -> save ( ID , string )");
+      }
+#line 1814 "y.tab.c"
+    break;
+
+  case 20: /* assign: ID assign_tail  */
+#line 411 "parser.y"
+      { (yyval.node) = NODE2("<assign>", ID_NODE(), (yyvsp[0].node)); trace("assign -> ID assign_tail"); }
+#line 1820 "y.tab.c"
+    break;
+
+  case 21: /* assign_tail: EQUALS expression  */
+#line 416 "parser.y"
+      { (yyval.node) = NODE2("<assign_tail>", LEAF("="), (yyvsp[0].node)); trace("assign_tail -> = expression"); }
+#line 1826 "y.tab.c"
+    break;
+
+  case 22: /* assign_tail: LBRACKET index RBRACKET assign_index_tail  */
+#line 418 "parser.y"
+      { (yyval.node) = NODE4("<assign_tail>", LEAF("["), (yyvsp[-2].node), LEAF("]"), (yyvsp[0].node)); trace("assign_tail -> [ index ] assign_index_tail"); }
+#line 1832 "y.tab.c"
+    break;
+
+  case 23: /* assign_index_tail: EQUALS expression  */
+#line 423 "parser.y"
+      { (yyval.node) = NODE2("<assign_index_tail>", LEAF("="), (yyvsp[0].node)); trace("assign_index_tail -> = expression"); }
+#line 1838 "y.tab.c"
+    break;
+
+  case 24: /* assign_index_tail: LBRACKET index RBRACKET EQUALS expression  */
+#line 425 "parser.y"
+      { (yyval.node) = NODE5("<assign_index_tail>", LEAF("["), (yyvsp[-3].node), LEAF("]"), LEAF("="), (yyvsp[0].node)); trace("assign_index_tail -> [ index ] = expression"); }
+#line 1844 "y.tab.c"
+    break;
+
+  case 25: /* if_stmt: IF logical_expression LBRACE statements RBRACE else_opt  */
+#line 430 "parser.y"
+      {
+          (yyval.node) = NODE6("<if>", LEAF("if"), (yyvsp[-4].node), LEAF("{"), (yyvsp[-2].node),
+                     LEAF("}"), (yyvsp[0].node));
+          trace("if -> if logical_expression { statements } else_opt");
+      }
+#line 1854 "y.tab.c"
+    break;
+
+  case 26: /* else_opt: ELSE LBRACE statements RBRACE  */
+#line 439 "parser.y"
+      { (yyval.node) = NODE4("<else_opt>", LEAF("else"), LEAF("{"), (yyvsp[-1].node), LEAF("}")); trace("else_opt -> else { statements }"); }
+#line 1860 "y.tab.c"
+    break;
+
+  case 27: /* else_opt: empty  */
+#line 441 "parser.y"
+      { (yyval.node) = NODE0("<else_opt>"); trace("else_opt -> epsilon"); }
+#line 1866 "y.tab.c"
+    break;
+
+  case 28: /* for_stmt: FOR ID IN index LBRACE statements RBRACE  */
+#line 446 "parser.y"
+      {
+          (yyval.node) = NODE7("<for>", LEAF("for"), ID_NODE(), LEAF("in"),
+                     (yyvsp[-3].node), LEAF("{"), (yyvsp[-1].node), LEAF("}"));
+          trace("for -> for ID in index { statements }");
+      }
+#line 1876 "y.tab.c"
+    break;
+
+  case 29: /* expression: logical_expression  */
+#line 455 "parser.y"
+      { (yyval.node) = NODE1("<expression>", (yyvsp[0].node)); trace("expression -> logical_expression"); }
+#line 1882 "y.tab.c"
+    break;
+
+  case 30: /* logical_expression: logical_expression_base logical_expression_tail  */
+#line 460 "parser.y"
+      { (yyval.node) = NODE2("<logical_expression>", (yyvsp[-1].node), (yyvsp[0].node)); trace("logical_expression -> logical_expression_base logical_expression_tail"); }
+#line 1888 "y.tab.c"
+    break;
+
+  case 31: /* logical_expression_base: comparison_expression  */
+#line 465 "parser.y"
+      { (yyval.node) = NODE1("<logical_expression_base>", (yyvsp[0].node)); trace("logical_expression_base -> comparison_expression"); }
+#line 1894 "y.tab.c"
+    break;
+
+  case 32: /* logical_expression_tail: logical_op logical_expression_base logical_expression_tail  */
+#line 470 "parser.y"
+      { (yyval.node) = NODE3("<logical_expression_tail>", (yyvsp[-2].node), (yyvsp[-1].node), (yyvsp[0].node)); trace("logical_expression_tail -> logical_op logical_expression_base logical_expression_tail"); }
+#line 1900 "y.tab.c"
+    break;
+
+  case 33: /* logical_expression_tail: empty  */
+#line 472 "parser.y"
+      { (yyval.node) = NODE0("<logical_expression_tail>"); trace("logical_expression_tail -> epsilon"); }
+#line 1906 "y.tab.c"
+    break;
+
+  case 34: /* logical_op: AND  */
+#line 477 "parser.y"
+      {
+          (yyval.node) = NODE1("<logical_op>", LEAF((yyvsp[0].token_variant) ? "&&" : "and"));
+          trace("logical_op -> and");
+      }
+#line 1915 "y.tab.c"
+    break;
+
+  case 35: /* logical_op: OR  */
+#line 482 "parser.y"
+      {
+          (yyval.node) = NODE1("<logical_op>", LEAF((yyvsp[0].token_variant) ? "||" : "or"));
+          trace("logical_op -> or");
+      }
+#line 1924 "y.tab.c"
+    break;
+
+  case 36: /* comparison_expression: arithmetic_expression comparison_tail  */
+#line 490 "parser.y"
+      { (yyval.node) = NODE2("<comparison_expression>", (yyvsp[-1].node), (yyvsp[0].node)); trace("comparison_expression -> arithmetic_expression comparison_tail"); }
+#line 1930 "y.tab.c"
+    break;
+
+  case 37: /* comparison_tail: comp_op arithmetic_expression  */
+#line 495 "parser.y"
+      { (yyval.node) = NODE2("<comparison_tail>", (yyvsp[-1].node), (yyvsp[0].node)); trace("comparison_tail -> comp_op arithmetic_expression"); }
+#line 1936 "y.tab.c"
+    break;
+
+  case 38: /* comparison_tail: empty  */
+#line 497 "parser.y"
+      { (yyval.node) = NODE0("<comparison_tail>"); trace("comparison_tail -> epsilon"); }
+#line 1942 "y.tab.c"
+    break;
+
+  case 39: /* comp_op: EQ  */
+#line 502 "parser.y"
+      { (yyval.node) = NODE1("<comp_op>", LEAF("==")); trace("comp_op -> =="); }
+#line 1948 "y.tab.c"
+    break;
+
+  case 40: /* comp_op: NE  */
+#line 504 "parser.y"
+      { (yyval.node) = NODE1("<comp_op>", LEAF("!=")); trace("comp_op -> !="); }
+#line 1954 "y.tab.c"
+    break;
+
+  case 41: /* comp_op: LT  */
+#line 506 "parser.y"
+      { (yyval.node) = NODE1("<comp_op>", LEAF("<")); trace("comp_op -> <"); }
+#line 1960 "y.tab.c"
+    break;
+
+  case 42: /* comp_op: LE  */
+#line 508 "parser.y"
+      { (yyval.node) = NODE1("<comp_op>", LEAF("<=")); trace("comp_op -> <="); }
+#line 1966 "y.tab.c"
+    break;
+
+  case 43: /* comp_op: GT  */
+#line 510 "parser.y"
+      { (yyval.node) = NODE1("<comp_op>", LEAF(">")); trace("comp_op -> >"); }
+#line 1972 "y.tab.c"
+    break;
+
+  case 44: /* comp_op: GE  */
+#line 512 "parser.y"
+      { (yyval.node) = NODE1("<comp_op>", LEAF(">=")); trace("comp_op -> >="); }
+#line 1978 "y.tab.c"
+    break;
+
+  case 45: /* arithmetic_expression: term arithmetic_expression_tail  */
+#line 517 "parser.y"
+      { (yyval.node) = NODE2("<arithmetic_expression>", (yyvsp[-1].node), (yyvsp[0].node)); trace("arithmetic_expression -> term arithmetic_expression_tail"); }
+#line 1984 "y.tab.c"
+    break;
+
+  case 46: /* arithmetic_expression_tail: additive_operator term arithmetic_expression_tail  */
+#line 522 "parser.y"
+      { (yyval.node) = NODE3("<arithmetic_expression_tail>", (yyvsp[-2].node), (yyvsp[-1].node), (yyvsp[0].node)); trace("arithmetic_expression_tail -> additive_operator term arithmetic_expression_tail"); }
+#line 1990 "y.tab.c"
+    break;
+
+  case 47: /* arithmetic_expression_tail: empty  */
+#line 524 "parser.y"
+      { (yyval.node) = NODE0("<arithmetic_expression_tail>"); trace("arithmetic_expression_tail -> epsilon"); }
+#line 1996 "y.tab.c"
+    break;
+
+  case 48: /* additive_operator: PLUS  */
+#line 529 "parser.y"
+      { (yyval.node) = NODE1("<additive_operator>", LEAF("+")); trace("additive_operator -> +"); }
+#line 2002 "y.tab.c"
+    break;
+
+  case 49: /* additive_operator: MINUS  */
+#line 531 "parser.y"
+      { (yyval.node) = NODE1("<additive_operator>", LEAF("-")); trace("additive_operator -> -"); }
+#line 2008 "y.tab.c"
+    break;
+
+  case 50: /* term: factor term_tail  */
+#line 536 "parser.y"
+      { (yyval.node) = NODE2("<term>", (yyvsp[-1].node), (yyvsp[0].node)); trace("term -> factor term_tail"); }
+#line 2014 "y.tab.c"
+    break;
+
+  case 51: /* term_tail: multiplicative_operator factor term_tail  */
+#line 541 "parser.y"
+      { (yyval.node) = NODE3("<term_tail>", (yyvsp[-2].node), (yyvsp[-1].node), (yyvsp[0].node)); trace("term_tail -> multiplicative_operator factor term_tail"); }
+#line 2020 "y.tab.c"
+    break;
+
+  case 52: /* term_tail: empty  */
+#line 543 "parser.y"
+      { (yyval.node) = NODE0("<term_tail>"); trace("term_tail -> epsilon"); }
+#line 2026 "y.tab.c"
+    break;
+
   case 53: /* multiplicative_operator: TIMES  */
-#line 222 "parser.y"
-      { trace("multiplicative_operator -> *"); }
-#line 1707 "y.tab.c"
+#line 548 "parser.y"
+      { (yyval.node) = NODE1("<multiplicative_operator>", LEAF("*")); trace("multiplicative_operator -> *"); }
+#line 2032 "y.tab.c"
     break;
 
   case 54: /* multiplicative_operator: DIVIDE  */
-#line 224 "parser.y"
-      { trace("multiplicative_operator -> /"); }
-#line 1713 "y.tab.c"
+#line 550 "parser.y"
+      { (yyval.node) = NODE1("<multiplicative_operator>", LEAF("/")); trace("multiplicative_operator -> /"); }
+#line 2038 "y.tab.c"
     break;
 
   case 55: /* factor: ID factor_id_tail  */
-#line 229 "parser.y"
-      { trace("factor -> ID factor_id_tail"); }
-#line 1719 "y.tab.c"
+#line 555 "parser.y"
+      { (yyval.node) = NODE2("<factor>", ID_NODE(), (yyvsp[0].node)); trace("factor -> ID factor_id_tail"); }
+#line 2044 "y.tab.c"
     break;
 
   case 56: /* factor: NUMBER  */
-#line 231 "parser.y"
-      { trace("factor -> number"); }
-#line 1725 "y.tab.c"
+#line 557 "parser.y"
+      { (yyval.node) = NODE1("<factor>", NUMBER_NODE()); trace("factor -> number"); }
+#line 2050 "y.tab.c"
     break;
 
   case 57: /* factor: LPAREN arithmetic_expression RPAREN  */
-#line 233 "parser.y"
-      { trace("factor -> ( arithmetic_expression )"); }
-#line 1731 "y.tab.c"
+#line 559 "parser.y"
+      { (yyval.node) = NODE3("<factor>", LEAF("("), (yyvsp[-1].node), LEAF(")")); trace("factor -> ( arithmetic_expression )"); }
+#line 2056 "y.tab.c"
     break;
 
   case 58: /* factor_id_tail: function_call_tail  */
-#line 238 "parser.y"
-      { trace("factor_id_tail -> function_call_tail"); }
-#line 1737 "y.tab.c"
+#line 564 "parser.y"
+      { (yyval.node) = NODE1("<factor_id_tail>", (yyvsp[0].node)); trace("factor_id_tail -> function_call_tail"); }
+#line 2062 "y.tab.c"
     break;
 
   case 59: /* factor_id_tail: LBRACKET index RBRACKET second_index_opt  */
-#line 240 "parser.y"
-      { trace("factor_id_tail -> [ index ] second_index_opt"); }
-#line 1743 "y.tab.c"
+#line 566 "parser.y"
+      { (yyval.node) = NODE4("<factor_id_tail>", LEAF("["), (yyvsp[-2].node), LEAF("]"), (yyvsp[0].node)); trace("factor_id_tail -> [ index ] second_index_opt"); }
+#line 2068 "y.tab.c"
     break;
 
   case 60: /* factor_id_tail: empty  */
-#line 242 "parser.y"
-      { trace("factor_id_tail -> epsilon"); }
-#line 1749 "y.tab.c"
+#line 568 "parser.y"
+      { (yyval.node) = NODE0("<factor_id_tail>"); trace("factor_id_tail -> epsilon"); }
+#line 2074 "y.tab.c"
     break;
 
   case 61: /* function_call_tail: LPAREN arguments_opt RPAREN  */
-#line 247 "parser.y"
-      { trace("function_call_tail -> ( arguments_opt )"); }
-#line 1755 "y.tab.c"
+#line 573 "parser.y"
+      { (yyval.node) = NODE3("<function_call_tail>", LEAF("("), (yyvsp[-1].node), LEAF(")")); trace("function_call_tail -> ( arguments_opt )"); }
+#line 2080 "y.tab.c"
     break;
 
   case 62: /* second_index_opt: LBRACKET index RBRACKET  */
-#line 252 "parser.y"
-      { trace("second_index_opt -> [ index ]"); }
-#line 1761 "y.tab.c"
+#line 578 "parser.y"
+      { (yyval.node) = NODE3("<second_index_opt>", LEAF("["), (yyvsp[-1].node), LEAF("]")); trace("second_index_opt -> [ index ]"); }
+#line 2086 "y.tab.c"
     break;
 
   case 63: /* second_index_opt: empty  */
-#line 254 "parser.y"
-      { trace("second_index_opt -> epsilon"); }
-#line 1767 "y.tab.c"
+#line 580 "parser.y"
+      { (yyval.node) = NODE0("<second_index_opt>"); trace("second_index_opt -> epsilon"); }
+#line 2092 "y.tab.c"
     break;
 
   case 64: /* index: ID index_id_tail  */
-#line 259 "parser.y"
-      { trace("index -> ID index_id_tail"); }
-#line 1773 "y.tab.c"
+#line 585 "parser.y"
+      { (yyval.node) = NODE2("<index>", ID_NODE(), (yyvsp[0].node)); trace("index -> ID index_id_tail"); }
+#line 2098 "y.tab.c"
     break;
 
   case 65: /* index: NUMBER term_tail arithmetic_expression_tail  */
-#line 261 "parser.y"
-      { trace("index -> number term_tail arithmetic_expression_tail"); }
-#line 1779 "y.tab.c"
+#line 587 "parser.y"
+      { (yyval.node) = NODE3("<index>", NUMBER_NODE(), (yyvsp[-1].node), (yyvsp[0].node)); trace("index -> number term_tail arithmetic_expression_tail"); }
+#line 2104 "y.tab.c"
     break;
 
   case 66: /* index: LPAREN arithmetic_expression RPAREN term_tail arithmetic_expression_tail  */
-#line 263 "parser.y"
-      { trace("index -> ( arithmetic_expression ) term_tail arithmetic_expression_tail"); }
-#line 1785 "y.tab.c"
+#line 589 "parser.y"
+      { (yyval.node) = NODE5("<index>", LEAF("("), (yyvsp[-3].node), LEAF(")"), (yyvsp[-1].node), (yyvsp[0].node)); trace("index -> ( arithmetic_expression ) term_tail arithmetic_expression_tail"); }
+#line 2110 "y.tab.c"
     break;
 
   case 67: /* index_id_tail: DOT SIZE  */
-#line 268 "parser.y"
-      { trace("index_id_tail -> . size"); }
-#line 1791 "y.tab.c"
+#line 594 "parser.y"
+      { (yyval.node) = NODE2("<index_id_tail>", LEAF("."), LEAF("size")); trace("index_id_tail -> . size"); }
+#line 2116 "y.tab.c"
     break;
 
   case 68: /* index_id_tail: factor_id_tail term_tail arithmetic_expression_tail  */
-#line 270 "parser.y"
-      { trace("index_id_tail -> factor_id_tail term_tail arithmetic_expression_tail"); }
-#line 1797 "y.tab.c"
+#line 596 "parser.y"
+      { (yyval.node) = NODE3("<index_id_tail>", (yyvsp[-2].node), (yyvsp[-1].node), (yyvsp[0].node)); trace("index_id_tail -> factor_id_tail term_tail arithmetic_expression_tail"); }
+#line 2122 "y.tab.c"
     break;
 
   case 69: /* arguments_opt: arguments  */
-#line 275 "parser.y"
-      { trace("arguments_opt -> arguments"); }
-#line 1803 "y.tab.c"
+#line 601 "parser.y"
+      { (yyval.node) = NODE1("<arguments_opt>", (yyvsp[0].node)); trace("arguments_opt -> arguments"); }
+#line 2128 "y.tab.c"
     break;
 
   case 70: /* arguments_opt: empty  */
-#line 277 "parser.y"
-      { trace("arguments_opt -> epsilon"); }
-#line 1809 "y.tab.c"
+#line 603 "parser.y"
+      { (yyval.node) = NODE0("<arguments_opt>"); trace("arguments_opt -> epsilon"); }
+#line 2134 "y.tab.c"
     break;
 
   case 71: /* arguments: expression arguments_tail  */
-#line 282 "parser.y"
-      { trace("arguments -> expression arguments_tail"); }
-#line 1815 "y.tab.c"
+#line 608 "parser.y"
+      { (yyval.node) = NODE2("<arguments>", (yyvsp[-1].node), (yyvsp[0].node)); trace("arguments -> expression arguments_tail"); }
+#line 2140 "y.tab.c"
     break;
 
   case 72: /* arguments_tail: COMMA expression arguments_tail  */
-#line 287 "parser.y"
-      { trace("arguments_tail -> , expression arguments_tail"); }
-#line 1821 "y.tab.c"
+#line 613 "parser.y"
+      { (yyval.node) = NODE3("<arguments_tail>", LEAF(","), (yyvsp[-1].node), (yyvsp[0].node)); trace("arguments_tail -> , expression arguments_tail"); }
+#line 2146 "y.tab.c"
     break;
 
   case 73: /* arguments_tail: empty  */
-#line 289 "parser.y"
-      { trace("arguments_tail -> epsilon"); }
-#line 1827 "y.tab.c"
+#line 615 "parser.y"
+      { (yyval.node) = NODE0("<arguments_tail>"); trace("arguments_tail -> epsilon"); }
+#line 2152 "y.tab.c"
     break;
 
   case 74: /* function: FUNCTION ID LPAREN parameter_opt RPAREN LBRACE statements return_opt RBRACE  */
-#line 294 "parser.y"
-      { trace("function -> function ID ( parameter_opt ) { statements return_opt }"); }
-#line 1833 "y.tab.c"
+#line 620 "parser.y"
+      {
+          (yyval.node) = NODE9("<function>", LEAF("function"), ID_NODE(), LEAF("("),
+                     (yyvsp[-5].node), LEAF(")"), LEAF("{"), (yyvsp[-2].node), (yyvsp[-1].node), LEAF("}"));
+          trace("function -> function ID ( parameter_opt ) { statements return_opt }");
+      }
+#line 2162 "y.tab.c"
     break;
 
   case 75: /* return_opt: return_stmt  */
-#line 299 "parser.y"
-      { trace("return_opt -> return"); }
-#line 1839 "y.tab.c"
+#line 629 "parser.y"
+      { (yyval.node) = NODE1("<return_opt>", (yyvsp[0].node)); trace("return_opt -> return"); }
+#line 2168 "y.tab.c"
     break;
 
   case 76: /* return_opt: empty  */
-#line 301 "parser.y"
-      { trace("return_opt -> epsilon"); }
-#line 1845 "y.tab.c"
+#line 631 "parser.y"
+      { (yyval.node) = NODE0("<return_opt>"); trace("return_opt -> epsilon"); }
+#line 2174 "y.tab.c"
     break;
 
   case 77: /* return_stmt: RETURN return_value  */
-#line 306 "parser.y"
-      { trace("return -> return return_value"); }
-#line 1851 "y.tab.c"
+#line 636 "parser.y"
+      { (yyval.node) = NODE2("<return>", LEAF("return"), (yyvsp[0].node)); trace("return -> return return_value"); }
+#line 2180 "y.tab.c"
     break;
 
   case 78: /* return_value: expression  */
-#line 311 "parser.y"
-      { trace("return_value -> expression"); }
-#line 1857 "y.tab.c"
+#line 641 "parser.y"
+      { (yyval.node) = NODE1("<return_value>", (yyvsp[0].node)); trace("return_value -> expression"); }
+#line 2186 "y.tab.c"
     break;
 
   case 79: /* return_value: VOID  */
-#line 313 "parser.y"
-      { trace("return_value -> void"); }
-#line 1863 "y.tab.c"
+#line 643 "parser.y"
+      { (yyval.node) = NODE1("<return_value>", LEAF("void")); trace("return_value -> void"); }
+#line 2192 "y.tab.c"
     break;
 
   case 80: /* parameter_opt: parameters  */
-#line 318 "parser.y"
-      { trace("parameter_opt -> parameters"); }
-#line 1869 "y.tab.c"
+#line 648 "parser.y"
+      { (yyval.node) = NODE1("<parameter_opt>", (yyvsp[0].node)); trace("parameter_opt -> parameters"); }
+#line 2198 "y.tab.c"
     break;
 
   case 81: /* parameter_opt: empty  */
-#line 320 "parser.y"
-      { trace("parameter_opt -> epsilon"); }
-#line 1875 "y.tab.c"
+#line 650 "parser.y"
+      { (yyval.node) = NODE0("<parameter_opt>"); trace("parameter_opt -> epsilon"); }
+#line 2204 "y.tab.c"
     break;
 
   case 82: /* parameters: ID parameter_tail  */
-#line 325 "parser.y"
-      { trace("parameters -> ID parameter_tail"); }
-#line 1881 "y.tab.c"
+#line 655 "parser.y"
+      { (yyval.node) = NODE2("<parameters>", ID_NODE(), (yyvsp[0].node)); trace("parameters -> ID parameter_tail"); }
+#line 2210 "y.tab.c"
     break;
 
   case 83: /* parameter_tail: COMMA ID parameter_tail  */
-#line 330 "parser.y"
-      { trace("parameter_tail -> , ID parameter_tail"); }
-#line 1887 "y.tab.c"
+#line 660 "parser.y"
+      { (yyval.node) = NODE3("<parameter_tail>", LEAF(","), ID_NODE(), (yyvsp[0].node)); trace("parameter_tail -> , ID parameter_tail"); }
+#line 2216 "y.tab.c"
     break;
 
   case 84: /* parameter_tail: empty  */
-#line 332 "parser.y"
-      { trace("parameter_tail -> epsilon"); }
-#line 1893 "y.tab.c"
+#line 662 "parser.y"
+      { (yyval.node) = NODE0("<parameter_tail>"); trace("parameter_tail -> epsilon"); }
+#line 2222 "y.tab.c"
     break;
 
 
-#line 1897 "y.tab.c"
+#line 2226 "y.tab.c"
 
       default: break;
     }
@@ -2086,33 +2415,59 @@ yyreturnlab:
   return yyresult;
 }
 
-#line 335 "parser.y"
+#line 665 "parser.y"
 
 
 int main(int argc, char **argv)
 {
     int parse_result;
+    char output_path[4096];
+    const char *program_name;
+    const char *slash;
+    size_t directory_length;
 
     if (argc != 4 || strcmp(argv[1], "--pif") != 0) {
         fprintf(stderr, "Usage: %s --pif PIF.csv ST.csv\n", argv[0]);
-        return 2;
+        return EXIT_FAILURE;
     }
 
     pif_mode = 1;
     if (pif_open(argv[2], argv[3]) != 0) {
-        return 1;
+        return EXIT_FAILURE;
     }
 
     printf("=== Production trace from PIF.csv ===\n");
     parse_result = yyparse();
     pif_close();
 
-    if (parse_result != 0 || syntax_errors != 0 || lexical_errors != 0) {
-        fprintf(stderr, "Parsing failed (%d syntax error(s), %d lexical error(s)).\n",
-                syntax_errors, lexical_errors);
-        return 1;
+    if (parse_result != 0 || syntax_errors != 0 || lexical_errors != 0 ||
+        tree_allocation_failed || tree_root == NULL) {
+        if (tree_root == NULL && parse_result == 0 && syntax_errors == 0) {
+            fprintf(stderr, "Parser completed without producing a parse tree\n");
+        }
+        free_tree_nodes();
+        return EXIT_FAILURE;
     }
 
+    program_name = argv[0];
+    slash = strrchr(program_name, '/');
+    directory_length = slash == NULL ? 0 : (size_t)(slash - program_name + 1);
+    if (directory_length + strlen("parse_tree_g2.csv") >= sizeof(output_path)) {
+        fprintf(stderr, "Parse-tree output path is too long\n");
+        free_tree_nodes();
+        return EXIT_FAILURE;
+    }
+    if (directory_length > 0) {
+        memcpy(output_path, program_name, directory_length);
+    }
+    strcpy(output_path + directory_length, "parse_tree_g2.csv");
+
+    if (!write_parse_tree(output_path, tree_root)) {
+        free_tree_nodes();
+        return EXIT_FAILURE;
+    }
+    printf("Parse tree written to %s\n", output_path);
     printf("Parsing completed successfully.\n");
-    return 0;
+    free_tree_nodes();
+    return EXIT_SUCCESS;
 }

@@ -172,19 +172,19 @@ def generate_blocked(num_statements: int, block_size: int = 50, blocks_per_func:
 
 ## 3. [compare_yacc.py](compare_yacc.py) — Requirement 3.2 (13-Case Behavioral Suite)
 
-**Role:** Compiles all three untouched C programs (`genAI/main.c`, `y.tab.c + lex.yy.c`, `g2_lexer.c`) and runs 13 targeted behavioral tests comparing GenAI C vs. Yacc/Bison, saving full evidence to `r3_behavioral_results.json`.
+**Role:** Compiles the GenAI C parser, the Yacc/Bison parser, and the Flex DSL scanner, then runs 13 targeted behavioral tests. For every case accepted by both parsers, it also compares their parse-tree CSV rows exactly and saves the results to `r3_behavioral_results.json`.
 
 ### Key Code Blocks Explained
 
-#### 3.1 Compiling All 3 Untouched Binaries ([compare_yacc.py](compare_yacc.py#L61-L98))
+#### 3.1 Compiling All 3 Binaries ([compare_yacc.py](compare_yacc.py#L61-L98))
 ```python
 builds = [
     ("GenAI C parser",    ["gcc", "-O2", "-std=c11", "-Wall", "-Wextra", "-Wpedantic", "-Werror", ...]),
-    ("Yacc/Bison parser", ["gcc", "-O2", "-D_POSIX_C_SOURCE=200809L", "-std=c11", "-Wall", "-Wextra", "-Wpedantic", ...]),
+    ("Yacc/Bison parser", ["gcc", "-O2", "-D_POSIX_C_SOURCE=200809L", "-DHW8_PARSE_TREE_OPERATORS", ...]),
     ("Flex g2 scanner",   ["gcc", "-O2", "-D_POSIX_C_SOURCE=200809L", "-std=c11", "-Wall", "-Wextra", "-Wpedantic", ...]),
 ]
 ```
-- Compiles `genAI/main.c` with `-Werror` (strict zero-warning check) and compiles Yacc/Flex with `-D_POSIX_C_SOURCE=200809L` (required for POSIX `getline()` / `strdup()`).
+- Compiles `genAI/main.c` with `-Werror` (strict zero-warning check). The Yacc build uses `-D_POSIX_C_SOURCE=200809L` (for POSIX `getline()` / `strdup()`) and `-DHW8_PARSE_TREE_OPERATORS` so the parse-tree CSV retains the original `&&`/`||` spelling.
 
 #### 3.2 Scanning DSL Source & Counting Wrapper Tokens ([compare_yacc.py](compare_yacc.py#L101-L125))
 ```python
@@ -209,17 +209,24 @@ def count_pif_stats(pif_path: Path) -> tuple[int, int]:
 def run_genai(genai_bin: Path, env_root: Path, pif_path: Path) -> dict:
     # Clears previous CSVs, runs `./c_parser g2 <pif>`, reads productions_g2.csv & parse_tree_g2.csv
     ...
-def run_yacc(yacc_bin: Path, pif_path: Path, st_path: Path) -> dict:
+def run_yacc(yacc_bin: Path, pif_path: Path, st_path: Path, tree_csv: Path) -> dict:
     # Runs `./hw8_parser --pif <pif> <st>`, parses every numbered trace line "^(\d+)\.\s+(.+)$"
-    # Also collects all `logical_op -> ...` lines to verify && / || folding
+    # Reads parse_tree_g2.csv beside the executable and validates its CSV header
 ```
-- Captures exit code, runtime, stderr, production/reduction counts, head/tail traces, parse-tree node count (GenAI), and `logical_op` traces (Yacc).
+- Captures exit code, runtime, stderr, production/reduction counts, head/tail traces, parse-tree node counts for both parsers, and `logical_op` traces (Yacc).
+- On successful parses, compares all parse-tree CSV rows as `(Index, Symbol, Father Index, Right Sibling Index)` tuples. The GenAI and Yacc headers must also match the expected schema. A missing CSV or any differing row fails the case.
+- Yacc does not write a production-sequence CSV, so the suite checks its reduction count against the GenAI production count after subtracting the `id`, `number`, and `string` wrapper tokens.
 
 #### 3.4 The Core Verification & Invariant Engine ([compare_yacc.py](compare_yacc.py#L202-L246))
 ```python
 invariant_ok = None
+parse_tree_csv_match = None
 if g["accepted"] and y["accepted"]:
     invariant_ok = (g["production_count"] - wrappers) == y["reduction_count"]
+    parse_tree_csv_match = (
+        g["parse_tree_rows"] is not None
+        and g["parse_tree_rows"] == y["parse_tree_rows"]
+    )
 
 coverage_missing: list[int] = []
 if check_full_coverage:
@@ -229,10 +236,11 @@ ok = (
     g["accepted"] == expect_genai
     and y["accepted"] == expect_yacc
     and (invariant_ok is not False)
+    and (parse_tree_csv_match is not False)
     and (not coverage_missing)
 )
 ```
-- **Why this invariant is powerful:** Even though GenAI outputs **leftmost** production numbers and Yacc outputs **reverse rightmost** reduction names, proving `GenAI_prods - wrappers == Yacc_reductions` mathematically verifies that both derivations apply the exact same set of grammar rules on every valid test.
+- The reduction-count invariant is a structural consistency check; the parse-tree CSV comparison is the direct row-by-row output comparison.
 - On `V3_full_coverage`, asserts `set(range(1, 88)) - set(g["unique_productions"]) == []` (0 missing out of 87 productions!).
 
 #### 3.5 The 13 Test Cases ([compare_yacc.py](compare_yacc.py#L273-L395))
@@ -331,5 +339,5 @@ for n_stmts, n_runs in ((10000, 5), (50000, 5), (100000, 3), (200000, 3)):
 - [structured_10000_ST.csv](sample_large/structured_10000_ST.csv) (`32` entries, `302 bytes`): Demonstrates the compact bounded symbol pool (`0:"img"` through `31:"""out.png"""`).
 
 ### 5.2 Recorded JSON Evidence
-- [r3_behavioral_results.json](r3_behavioral_results.json): Array of all 13 test-case objects (`tokens`, `wrapper_tokens`, `genai` & `yacc` exit codes/counts/stderr/head+tail traces, `derivation_count_invariant_holds`, `coverage_missing_productions`, `status`).
+- [r3_behavioral_results.json](r3_behavioral_results.json): Array of all 13 test-case objects (`tokens`, `wrapper_tokens`, GenAI/Yacc exit codes and counts, `parse_tree_csv_match` (`true`/`false` for shared accepted inputs, otherwise `null`), `derivation_count_invariant_holds`, `coverage_missing_productions`, `status`).
 - [r3_benchmark_results.json](r3_benchmark_results.json): Single structured object with `environment` (OS, CPU, GCC version), `loc` (all 12 files), `compilation` (all 7 build targets × 5 samples + binary sizes), `execution_track_a_flat` (6 sizes), and `execution_track_b_structured` (4 sizes up to 200k statements with RSS and output sizes).
