@@ -1,0 +1,873 @@
+{
+  "environment": {
+    "os": "Linux 6.18.58.1-microsoft-standard-WSL2 x86_64",
+    "cpu": "AMD Ryzen 7 3750H with Radeon Vega Mobile Gfx",
+    "gcc": "gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+    "filesystem": "WSL2 native ext4 (/tmp)"
+  },
+  "loc": {
+    "python_main": {
+      "path": "hw8/main.py",
+      "bytes": 8192,
+      "wc_l": 263,
+      "total_lines": 264,
+      "nonblank_lines": 199,
+      "sloc": 199
+    },
+    "python_utils": {
+      "path": "hw8/utils.py",
+      "bytes": 3816,
+      "wc_l": 113,
+      "total_lines": 113,
+      "nonblank_lines": 92,
+      "sloc": 92
+    },
+    "python_parse_tree": {
+      "path": "hw8/parse_tree.py",
+      "bytes": 1721,
+      "wc_l": 52,
+      "total_lines": 52,
+      "nonblank_lines": 41,
+      "sloc": 41
+    },
+    "grammar_g2": {
+      "path": "hw8/g2.txt",
+      "bytes": 3008,
+      "wc_l": 71,
+      "total_lines": 71,
+      "nonblank_lines": 59,
+      "sloc": 59
+    },
+    "genai_main_c": {
+      "path": "hw8/genAI/main.c",
+      "bytes": 56990,
+      "wc_l": 1820,
+      "total_lines": 1820,
+      "nonblank_lines": 1679,
+      "sloc": 1679
+    },
+    "yacc_parser_y": {
+      "path": "hw8/professional yacc/parser.y",
+      "bytes": 9225,
+      "wc_l": 363,
+      "total_lines": 363,
+      "nonblank_lines": 305,
+      "sloc": 305
+    },
+    "yacc_pif_lexer_l": {
+      "path": "hw6/lexer.l",
+      "bytes": 11949,
+      "wc_l": 389,
+      "total_lines": 389,
+      "nonblank_lines": 355,
+      "sloc": 355
+    },
+    "yacc_source_lexer_l": {
+      "path": "hw8/professional yacc/lexer.l",
+      "bytes": 6099,
+      "wc_l": 201,
+      "total_lines": 201,
+      "nonblank_lines": 171,
+      "sloc": 171
+    },
+    "yacc_y_tab_c": {
+      "path": "hw8/professional yacc/y.tab.c",
+      "bytes": 72785,
+      "wc_l": 2118,
+      "total_lines": 2118,
+      "nonblank_lines": 1799,
+      "sloc": 1535
+    },
+    "yacc_y_tab_h": {
+      "path": "hw8/professional yacc/y.tab.h",
+      "bytes": 5109,
+      "wc_l": 154,
+      "total_lines": 154,
+      "nonblank_lines": 137,
+      "sloc": 105
+    },
+    "yacc_lex_yy_c": {
+      "path": "hw8/professional yacc/lex.yy.c",
+      "bytes": 75578,
+      "wc_l": 2801,
+      "total_lines": 2801,
+      "nonblank_lines": 2323,
+      "sloc": 1772
+    },
+    "yacc_g2_lexer_c": {
+      "path": "hw8/professional yacc/g2_lexer.c",
+      "bytes": 71195,
+      "wc_l": 2610,
+      "total_lines": 2610,
+      "nonblank_lines": 2138,
+      "sloc": 1576
+    }
+  },
+  "compilation": {
+    "timings": {
+      "genai_O2": {
+        "runs": 5,
+        "samples_sec": [
+          3.52807,
+          4.224539,
+          2.812187,
+          3.035353,
+          3.097954
+        ],
+        "median_sec": 3.097954,
+        "mean_sec": 3.339621,
+        "min_sec": 2.812187,
+        "max_sec": 4.224539,
+        "stdev_sec": 0.558516
+      },
+      "yacc_full_O2": {
+        "runs": 5,
+        "samples_sec": [
+          2.111997,
+          1.823172,
+          1.654735,
+          1.727723,
+          1.568284
+        ],
+        "median_sec": 1.727723,
+        "mean_sec": 1.777182,
+        "min_sec": 1.568284,
+        "max_sec": 2.111997,
+        "stdev_sec": 0.209341
+      },
+      "genai_O0": {
+        "runs": 5,
+        "samples_sec": [
+          0.862871,
+          1.066447,
+          0.868643,
+          1.140836,
+          0.889102
+        ],
+        "median_sec": 0.889102,
+        "mean_sec": 0.96558,
+        "min_sec": 0.862871,
+        "max_sec": 1.140836,
+        "stdev_sec": 0.129116
+      },
+      "yacc_full_O0": {
+        "runs": 5,
+        "samples_sec": [
+          0.774732,
+          0.884212,
+          0.831893,
+          0.761774,
+          0.792181
+        ],
+        "median_sec": 0.792181,
+        "mean_sec": 0.808958,
+        "min_sec": 0.761774,
+        "max_sec": 0.884212,
+        "stdev_sec": 0.04967
+      },
+      "genai_obj_O2": {
+        "runs": 5,
+        "samples_sec": [
+          1.679777,
+          1.663162,
+          1.728697,
+          1.653274,
+          1.685145
+        ],
+        "median_sec": 1.679777,
+        "mean_sec": 1.682011,
+        "min_sec": 1.653274,
+        "max_sec": 1.728697,
+        "stdev_sec": 0.02905
+      },
+      "yacc_tab_obj_O2": {
+        "runs": 5,
+        "samples_sec": [
+          0.373742,
+          0.366449,
+          0.368315,
+          0.366569,
+          0.373052
+        ],
+        "median_sec": 0.368315,
+        "mean_sec": 0.369625,
+        "min_sec": 0.366449,
+        "max_sec": 0.373742,
+        "stdev_sec": 0.00353
+      },
+      "yacc_lex_obj_O2": {
+        "runs": 5,
+        "samples_sec": [
+          0.74073,
+          0.738728,
+          0.741312,
+          0.743188,
+          0.778794
+        ],
+        "median_sec": 0.741312,
+        "mean_sec": 0.74855,
+        "min_sec": 0.738728,
+        "max_sec": 0.778794,
+        "stdev_sec": 0.016982
+      }
+    },
+    "binaries": {
+      "genai_O2": {
+        "unstripped_bytes": 43336,
+        "stripped_bytes": 39120
+      },
+      "yacc_full_O2": {
+        "unstripped_bytes": 44920,
+        "stripped_bytes": 39048
+      }
+    }
+  },
+  "execution_track_a_flat": [
+    {
+      "label": "flat_500",
+      "dsl_lines": 500,
+      "dsl_bytes": 9255,
+      "pif_bytes": 60130,
+      "tokens": 4736,
+      "wrapper_tokens": 2179,
+      "st_entries": 24,
+      "scan_sec": 0.005286,
+      "genai": {
+        "accepted": true,
+        "error": "",
+        "productions": 16152,
+        "tree_nodes": 20888,
+        "output_csv_bytes": 711201,
+        "peak_rss_kb": 3684,
+        "cpu_sec": 0.12,
+        "timing": {
+          "runs": 3,
+          "samples_sec": [
+            0.129517,
+            0.128119,
+            0.127576
+          ],
+          "median_sec": 0.128119,
+          "mean_sec": 0.128404,
+          "min_sec": 0.127576,
+          "max_sec": 0.129517,
+          "stdev_sec": 0.001002
+        }
+      },
+      "yacc": {
+        "accepted": true,
+        "error": "",
+        "reductions": 13973,
+        "trace_bytes": 595267,
+        "peak_rss_kb": 1828,
+        "cpu_sec": 0.0,
+        "timing_to_file": {
+          "runs": 3,
+          "samples_sec": [
+            0.008159,
+            0.00827,
+            0.008536
+          ],
+          "median_sec": 0.00827,
+          "mean_sec": 0.008322,
+          "min_sec": 0.008159,
+          "max_sec": 0.008536,
+          "stdev_sec": 0.000193
+        },
+        "timing_to_devnull": {
+          "runs": 3,
+          "samples_sec": [
+            0.00727,
+            0.007585,
+            0.007445
+          ],
+          "median_sec": 0.007445,
+          "mean_sec": 0.007433,
+          "min_sec": 0.00727,
+          "max_sec": 0.007585,
+          "stdev_sec": 0.000158
+        }
+      },
+      "count_invariant_holds": true
+    },
+    {
+      "label": "flat_1000",
+      "dsl_lines": 1000,
+      "dsl_bytes": 18502,
+      "pif_bytes": 121502,
+      "tokens": 9487,
+      "wrapper_tokens": 4367,
+      "st_entries": 24,
+      "scan_sec": 0.007226,
+      "genai": {
+        "accepted": true,
+        "error": "",
+        "productions": 32414,
+        "tree_nodes": 41901,
+        "output_csv_bytes": 1465665,
+        "peak_rss_kb": 5540,
+        "cpu_sec": 0.35,
+        "timing": {
+          "runs": 3,
+          "samples_sec": [
+            0.364803,
+            0.371197,
+            0.367054
+          ],
+          "median_sec": 0.367054,
+          "mean_sec": 0.367685,
+          "min_sec": 0.364803,
+          "max_sec": 0.371197,
+          "stdev_sec": 0.003243
+        }
+      },
+      "yacc": {
+        "accepted": true,
+        "error": "",
+        "reductions": 28047,
+        "trace_bytes": 1205999,
+        "peak_rss_kb": 1828,
+        "cpu_sec": 0.0,
+        "timing_to_file": {
+          "runs": 3,
+          "samples_sec": [
+            0.014133,
+            0.01453,
+            0.01434
+          ],
+          "median_sec": 0.01434,
+          "mean_sec": 0.014334,
+          "min_sec": 0.014133,
+          "max_sec": 0.01453,
+          "stdev_sec": 0.000199
+        },
+        "timing_to_devnull": {
+          "runs": 3,
+          "samples_sec": [
+            0.012395,
+            0.012724,
+            0.012837
+          ],
+          "median_sec": 0.012724,
+          "mean_sec": 0.012652,
+          "min_sec": 0.012395,
+          "max_sec": 0.012837,
+          "stdev_sec": 0.00023
+        }
+      },
+      "count_invariant_holds": true
+    },
+    {
+      "label": "flat_2000",
+      "dsl_lines": 2000,
+      "dsl_bytes": 37002,
+      "pif_bytes": 253239,
+      "tokens": 18987,
+      "wrapper_tokens": 8742,
+      "st_entries": 24,
+      "scan_sec": 0.012187,
+      "genai": {
+        "accepted": true,
+        "error": "",
+        "productions": 64914,
+        "tree_nodes": 83901,
+        "output_csv_bytes": 2973665,
+        "peak_rss_kb": 9188,
+        "cpu_sec": 1.17,
+        "timing": {
+          "runs": 3,
+          "samples_sec": [
+            1.200248,
+            1.184591,
+            1.193416
+          ],
+          "median_sec": 1.193416,
+          "mean_sec": 1.192752,
+          "min_sec": 1.184591,
+          "max_sec": 1.200248,
+          "stdev_sec": 0.00785
+        }
+      },
+      "yacc": {
+        "accepted": true,
+        "error": "",
+        "reductions": 56172,
+        "trace_bytes": 2426624,
+        "peak_rss_kb": 1956,
+        "cpu_sec": 0.01,
+        "timing_to_file": {
+          "runs": 3,
+          "samples_sec": [
+            0.026086,
+            0.02685,
+            0.025962
+          ],
+          "median_sec": 0.026086,
+          "mean_sec": 0.026299,
+          "min_sec": 0.025962,
+          "max_sec": 0.02685,
+          "stdev_sec": 0.000481
+        },
+        "timing_to_devnull": {
+          "runs": 3,
+          "samples_sec": [
+            0.02249,
+            0.022676,
+            0.023186
+          ],
+          "median_sec": 0.022676,
+          "mean_sec": 0.022784,
+          "min_sec": 0.02249,
+          "max_sec": 0.023186,
+          "stdev_sec": 0.00036
+        }
+      },
+      "count_invariant_holds": true
+    },
+    {
+      "label": "flat_4000",
+      "dsl_lines": 4000,
+      "dsl_bytes": 74002,
+      "pif_bytes": 517739,
+      "tokens": 37987,
+      "wrapper_tokens": 17492,
+      "st_entries": 24,
+      "scan_sec": 0.022404,
+      "genai": {
+        "accepted": true,
+        "error": "",
+        "productions": 129914,
+        "tree_nodes": 167901,
+        "output_csv_bytes": 6186905,
+        "peak_rss_kb": null,
+        "cpu_sec": null,
+        "timing": {
+          "runs": 1,
+          "samples_sec": [
+            5.505436
+          ],
+          "median_sec": 5.505436,
+          "mean_sec": 5.505436,
+          "min_sec": 5.505436,
+          "max_sec": 5.505436,
+          "stdev_sec": 0.0
+        }
+      },
+      "yacc": {
+        "accepted": true,
+        "error": "",
+        "reductions": 112422,
+        "trace_bytes": 4880297,
+        "peak_rss_kb": 1956,
+        "cpu_sec": 0.03,
+        "timing_to_file": {
+          "runs": 1,
+          "samples_sec": [
+            0.050395
+          ],
+          "median_sec": 0.050395,
+          "mean_sec": 0.050395,
+          "min_sec": 0.050395,
+          "max_sec": 0.050395,
+          "stdev_sec": 0.0
+        },
+        "timing_to_devnull": {
+          "runs": 1,
+          "samples_sec": [
+            0.043938
+          ],
+          "median_sec": 0.043938,
+          "mean_sec": 0.043938,
+          "min_sec": 0.043938,
+          "max_sec": 0.043938,
+          "stdev_sec": 0.0
+        }
+      },
+      "count_invariant_holds": true
+    },
+    {
+      "label": "flat_8000",
+      "dsl_lines": 8000,
+      "dsl_bytes": 148002,
+      "pif_bytes": 1046739,
+      "tokens": 75987,
+      "wrapper_tokens": 34992,
+      "st_entries": 24,
+      "scan_sec": 0.040897,
+      "genai": {
+        "accepted": true,
+        "error": "",
+        "productions": 259914,
+        "tree_nodes": 335901,
+        "output_csv_bytes": 12762905,
+        "peak_rss_kb": null,
+        "cpu_sec": null,
+        "timing": {
+          "runs": 1,
+          "samples_sec": [
+            39.933187
+          ],
+          "median_sec": 39.933187,
+          "mean_sec": 39.933187,
+          "min_sec": 39.933187,
+          "max_sec": 39.933187,
+          "stdev_sec": 0.0
+        }
+      },
+      "yacc": {
+        "accepted": true,
+        "error": "",
+        "reductions": 224922,
+        "trace_bytes": 9875297,
+        "peak_rss_kb": 1956,
+        "cpu_sec": 0.07,
+        "timing_to_file": {
+          "runs": 1,
+          "samples_sec": [
+            0.100664
+          ],
+          "median_sec": 0.100664,
+          "mean_sec": 0.100664,
+          "min_sec": 0.100664,
+          "max_sec": 0.100664,
+          "stdev_sec": 0.0
+        },
+        "timing_to_devnull": {
+          "runs": 1,
+          "samples_sec": [
+            0.083917
+          ],
+          "median_sec": 0.083917,
+          "mean_sec": 0.083917,
+          "min_sec": 0.083917,
+          "max_sec": 0.083917,
+          "stdev_sec": 0.0
+        }
+      },
+      "count_invariant_holds": true
+    },
+    {
+      "label": "flat_10000",
+      "dsl_lines": 10000,
+      "dsl_bytes": 185002,
+      "pif_bytes": 1311239,
+      "tokens": 94987,
+      "wrapper_tokens": 43742,
+      "st_entries": 24,
+      "scan_sec": 0.101306,
+      "genai": {
+        "accepted": true,
+        "error": "",
+        "productions": 324914,
+        "tree_nodes": 419901,
+        "output_csv_bytes": 16050905,
+        "peak_rss_kb": null,
+        "cpu_sec": null,
+        "timing": {
+          "runs": 1,
+          "samples_sec": [
+            72.312092
+          ],
+          "median_sec": 72.312092,
+          "mean_sec": 72.312092,
+          "min_sec": 72.312092,
+          "max_sec": 72.312092,
+          "stdev_sec": 0.0
+        }
+      },
+      "yacc": {
+        "accepted": false,
+        "error": "Syntax error: memory exhausted\nParsing failed (1 syntax error(s), 0 lexical error(s)).",
+        "reductions": 0,
+        "trace_bytes": 0,
+        "peak_rss_kb": null,
+        "cpu_sec": null,
+        "timing_to_file": null,
+        "timing_to_devnull": null
+      },
+      "count_invariant_holds": null
+    }
+  ],
+  "execution_track_b_structured": [
+    {
+      "label": "structured_10000",
+      "dsl_lines": 10271,
+      "dsl_bytes": 266604,
+      "pif_bytes": 1311984,
+      "tokens": 94867,
+      "wrapper_tokens": 43442,
+      "st_entries": 32,
+      "scan_sec": 0.056227,
+      "genai": {
+        "accepted": true,
+        "error": "",
+        "productions": 323409,
+        "tree_nodes": 418276,
+        "output_csv_bytes": 15977852,
+        "peak_rss_kb": 38308,
+        "cpu_sec": 1.62,
+        "timing": {
+          "runs": 5,
+          "samples_sec": [
+            1.680302,
+            1.660623,
+            1.672157,
+            1.615767,
+            1.653749
+          ],
+          "median_sec": 1.660623,
+          "mean_sec": 1.65652,
+          "min_sec": 1.615767,
+          "max_sec": 1.680302,
+          "stdev_sec": 0.024977
+        }
+      },
+      "yacc": {
+        "accepted": true,
+        "error": "",
+        "reductions": 279967,
+        "trace_bytes": 12311811,
+        "peak_rss_kb": 1828,
+        "cpu_sec": 0.1,
+        "timing_to_file": {
+          "runs": 5,
+          "samples_sec": [
+            0.131549,
+            0.126585,
+            0.138285,
+            0.124811,
+            0.122849
+          ],
+          "median_sec": 0.126585,
+          "mean_sec": 0.128816,
+          "min_sec": 0.122849,
+          "max_sec": 0.138285,
+          "stdev_sec": 0.0062
+        },
+        "timing_to_devnull": {
+          "runs": 5,
+          "samples_sec": [
+            0.110566,
+            0.105626,
+            0.105252,
+            0.103774,
+            0.103802
+          ],
+          "median_sec": 0.105252,
+          "mean_sec": 0.105804,
+          "min_sec": 0.103774,
+          "max_sec": 0.110566,
+          "stdev_sec": 0.00279
+        }
+      },
+      "count_invariant_holds": true
+    },
+    {
+      "label": "structured_50000",
+      "dsl_lines": 51349,
+      "dsl_bytes": 1333222,
+      "pif_bytes": 6979803,
+      "tokens": 474422,
+      "wrapper_tokens": 217268,
+      "st_entries": 43,
+      "scan_sec": 0.26476,
+      "genai": {
+        "accepted": true,
+        "error": "",
+        "productions": 1617622,
+        "tree_nodes": 2092044,
+        "output_csv_bytes": 84766061,
+        "peak_rss_kb": 184228,
+        "cpu_sec": 9.16,
+        "timing": {
+          "runs": 5,
+          "samples_sec": [
+            8.674637,
+            8.662013,
+            8.960453,
+            8.974601,
+            8.861377
+          ],
+          "median_sec": 8.861377,
+          "mean_sec": 8.826616,
+          "min_sec": 8.662013,
+          "max_sec": 8.974601,
+          "stdev_sec": 0.151006
+        }
+      },
+      "yacc": {
+        "accepted": true,
+        "error": "",
+        "reductions": 1400354,
+        "trace_bytes": 62427945,
+        "peak_rss_kb": 1828,
+        "cpu_sec": 0.54,
+        "timing_to_file": {
+          "runs": 5,
+          "samples_sec": [
+            0.70129,
+            0.702828,
+            0.791901,
+            0.636535,
+            0.64732
+          ],
+          "median_sec": 0.70129,
+          "mean_sec": 0.695975,
+          "min_sec": 0.636535,
+          "max_sec": 0.791901,
+          "stdev_sec": 0.061598
+        },
+        "timing_to_devnull": {
+          "runs": 5,
+          "samples_sec": [
+            0.536561,
+            0.604625,
+            0.597221,
+            0.550741,
+            0.575537
+          ],
+          "median_sec": 0.575537,
+          "mean_sec": 0.572937,
+          "min_sec": 0.536561,
+          "max_sec": 0.604625,
+          "stdev_sec": 0.029225
+        }
+      },
+      "count_invariant_holds": true
+    },
+    {
+      "label": "structured_100000",
+      "dsl_lines": 102695,
+      "dsl_bytes": 2666456,
+      "pif_bytes": 14070779,
+      "tokens": 948854,
+      "wrapper_tokens": 434549,
+      "st_entries": 43,
+      "scan_sec": 0.56947,
+      "genai": {
+        "accepted": true,
+        "error": "",
+        "productions": 3235430,
+        "tree_nodes": 4184284,
+        "output_csv_bytes": 173390692,
+        "peak_rss_kb": 367012,
+        "cpu_sec": 19.61,
+        "timing": {
+          "runs": 3,
+          "samples_sec": [
+            19.396811,
+            23.755215,
+            22.225366
+          ],
+          "median_sec": 22.225366,
+          "mean_sec": 21.792464,
+          "min_sec": 19.396811,
+          "max_sec": 23.755215,
+          "stdev_sec": 2.211216
+        }
+      },
+      "yacc": {
+        "accepted": true,
+        "error": "",
+        "reductions": 2800881,
+        "trace_bytes": 125974964,
+        "peak_rss_kb": 1828,
+        "cpu_sec": 1.14,
+        "timing_to_file": {
+          "runs": 3,
+          "samples_sec": [
+            1.501789,
+            1.365837,
+            1.316463
+          ],
+          "median_sec": 1.365837,
+          "mean_sec": 1.394696,
+          "min_sec": 1.316463,
+          "max_sec": 1.501789,
+          "stdev_sec": 0.095974
+        },
+        "timing_to_devnull": {
+          "runs": 3,
+          "samples_sec": [
+            1.216163,
+            1.252831,
+            1.174351
+          ],
+          "median_sec": 1.216163,
+          "mean_sec": 1.214449,
+          "min_sec": 1.174351,
+          "max_sec": 1.252831,
+          "stdev_sec": 0.039268
+        }
+      },
+      "count_invariant_holds": true
+    },
+    {
+      "label": "structured_200000",
+      "dsl_lines": 205390,
+      "dsl_bytes": 5332966,
+      "pif_bytes": 29150584,
+      "tokens": 1897724,
+      "wrapper_tokens": 869106,
+      "st_entries": 43,
+      "scan_sec": 1.057533,
+      "genai": {
+        "accepted": true,
+        "error": "",
+        "productions": 6470950,
+        "tree_nodes": 8368674,
+        "output_csv_bytes": 350635639,
+        "peak_rss_kb": 732196,
+        "cpu_sec": 45.7,
+        "timing": {
+          "runs": 3,
+          "samples_sec": [
+            44.628583,
+            43.110906,
+            46.900916
+          ],
+          "median_sec": 44.628583,
+          "mean_sec": 44.880135,
+          "min_sec": 43.110906,
+          "max_sec": 46.900916,
+          "stdev_sec": 1.907486
+        }
+      },
+      "yacc": {
+        "accepted": true,
+        "error": "",
+        "reductions": 5601844,
+        "trace_bytes": 253065028,
+        "peak_rss_kb": 1828,
+        "cpu_sec": 2.1,
+        "timing_to_file": {
+          "runs": 3,
+          "samples_sec": [
+            2.8245,
+            2.890071,
+            2.938208
+          ],
+          "median_sec": 2.890071,
+          "mean_sec": 2.88426,
+          "min_sec": 2.8245,
+          "max_sec": 2.938208,
+          "stdev_sec": 0.057076
+        },
+        "timing_to_devnull": {
+          "runs": 3,
+          "samples_sec": [
+            2.385884,
+            2.551767,
+            2.632431
+          ],
+          "median_sec": 2.551767,
+          "mean_sec": 2.523361,
+          "min_sec": 2.385884,
+          "max_sec": 2.632431,
+          "stdev_sec": 0.125704
+        }
+      },
+      "count_invariant_holds": true
+    }
+  ]
+}
