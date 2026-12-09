@@ -1,0 +1,76 @@
+Four-prompt sequence for translating the Python LL(1) parser to C
+
+Start a new AI-agent conversation and send these four prompts in order within
+that conversation. No prior chat history is assumed: inspect the project files
+to learn the existing parser and requirements. The agent has access to the
+whole `/home/apor/Documents/My_Things/UNI/LFTC` directory, but must focus its
+work in `/home/apor/Documents/My_Things/UNI/LFTC/hw8/genAI`. Read the existing
+parser, helpers, grammars, and sample inputs from
+`/home/apor/Documents/My_Things/UNI/LFTC/hw8`. Put all implementation files
+and generated outputs in `hw8/genAI`; do not modify files elsewhere. Unless a
+prompt gives an absolute path, paths beginning with `hw8/` are relative to the
+LFTC project root.
+
+Prompt 1 — Data structures
+
+I have an LL(1) parser in Python. First, inspect `hw8/main.py`, `hw8/utils.py`,
+and `hw8/parse_tree.py`. Translate only the data structures needed to represent
+grammar productions, terminal/nonterminal sets, parse-table entries, the
+parsing stack, and the father/right-sibling parse tree into C11. Use structs
+and dynamic allocation (malloc/realloc); do not hard-code g1 or g2. Preserve
+the Python tree conventions: node indices start at 1, the root's father index
+is -1, children store their parent's index, and absent right siblings are -1.
+Put the work in `hw8/genAI/main.c` (and a header only if genuinely needed). Do
+not implement FIRST/FOLLOW, parse-table construction, or the parsing loop yet.
+Explain the structures and how to compile this partial step.
+
+Prompt 2 — FIRST, FOLLOW, and parse table
+
+Continue from the C structs and code created in Prompt 1. Translate the
+corresponding logic in `hw8/main.py` into C functions that derive grammar
+symbols, compute FIRST and FOLLOW sets, and build the LL(1) predictive parse
+table. Read `hw8/g1.txt` and `hw8/g2.txt` as the actual grammar-format examples; preserve
+production order and 1-based production numbers. Support quoted terminals
+(including operators such as "<" and "<="), continuation alternatives, and
+epsilon. Detect LL(1) conflicts and report them instead of overwriting entries.
+Keep changes inside `hw8/genAI/` and do not implement input parsing or output
+writing yet. Describe the functions added and how to compile this partial step.
+
+Prompt 3 — Parsing loop, inputs, and outputs
+
+Continue from the existing C implementation. Translate the LL(1) stack parsing
+loop from `hw8/main.py` and integrate it with the grammar and parse table. Support
+both grammars without hard-coding their productions:
+
+- For g1, read the character sequence from `hw8/input_for_g1.txt`.
+- For g2, read token categories from the "Token/Category" column of
+  `hw8/PIF.csv`
+  and append the end marker "$".
+- Write productions_g1.csv / productions_g2.csv with columns
+  "Order,Production Number".
+- Write parse_tree_g1.csv / parse_tree_g2.csv with columns
+  "Index,Symbol,Father Index,Right Sibling Index".
+
+The tree indices and links must match `hw8/parse_tree.py`. Make the program
+select g1 or g2 from a command-line argument, with a clear usage/error message.
+Put all code and generated result files inside `hw8/genAI/`; files in `hw8/`
+are inputs only. Handle malformed input and missing parse-table
+entries by reporting errors and terminating, not by looping indefinitely.
+Run both checked-in samples and report the results. Keep the implementation
+focused; do not add Yacc/ANTLR comparisons or benchmarks.
+
+Prompt 4 — Compiler warnings and final corrections
+
+Compile the C parser you have built in the previous steps using:
+
+cd /home/apor/Documents/My_Things/UNI/LFTC/hw8/genAI
+gcc -std=c11 -Wall -Wextra -Wpedantic -g main.c -o c_parser
+
+Here are the exact compiler diagnostics:
+[PASTE THE ACTUAL COMPILER WARNINGS OR ERRORS HERE]
+
+Fix these diagnostics in the existing implementation without changing the
+intended parsing behavior. Do not suppress warnings or use casts merely to
+silence them. Recompile with the same command, run both g1 and g2 sample
+inputs, and report the exact commands and outcomes. Keep all changes and
+generated files inside `hw8/genAI/`.

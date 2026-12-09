@@ -1,0 +1,784 @@
+User: I have an LL(1) parser in Python. First, inspect `hw8/main.py`, `hw8/utils.py`,
+and `hw8/parse_tree.py`. Translate only the data structures needed to represent
+grammar productions, terminal/nonterminal sets, parse-table entries, the
+parsing stack, and the father/right-sibling parse tree into C11. Use structs
+and dynamic allocation (malloc/realloc); do not hard-code g1 or g2. Preserve
+the Python tree conventions: node indices start at 1, the root's father index
+is -1, children store their parent's index, and absent right siblings are -1.
+Put the work in `hw8/genAI/main.c` (and a header only if genuinely needed). Do
+not implement FIRST/FOLLOW, parse-table construction, or the parsing loop yet.
+Explain the structures and how to compile this partial step.
+
+Copilot: I’ll inspect the three Python modules and the current `hw8` layout first, then implement only the C data structures and verify the partial file compiles.
+
+Read
+Completed with input: {
+  "path": "/home/apor/Documents/My_Things/UNI/LFTC/hw8/main.py"
+}
+
+Read
+Completed with input: {
+  "path": "/home/apor/Documents/My_Things/UNI/LFTC/hw8/utils.py"
+}
+
+Read
+Completed with input: {
+  "path": "/home/apor/Documents/My_Things/UNI/LFTC/hw8/parse_tree.py"
+}
+
+Ran terminal command: git status --short && find hw8 -maxdepth 3 -type f -print | sort
+
+The target directory already contains a `main.c` alongside staged worktree changes, so I’ll inspect that file and its tracked status before editing to avoid overwriting unrelated work.
+
+Read
+Completed with input: {
+  "path": "/home/apor/Documents/My_Things/UNI/LFTC/hw8/genAI/main.c"
+}
+
+Read
+Completed with input: {
+  "path": "/home/apor/Documents/My_Things/UNI/LFTC/hw8/genAI/agent_prompts.txt"
+}
+
+Ran terminal command: git status --short --untracked-files=all -- hw8/genAI && git ls-files --stage -- hw8/genAI/main.c hw8/genAI/prompt.md && git diff --cached --stat -- hw8/genAI && git diff --cached -- hw8/genAI/main.c
+
+Read , lines 1 to 220
+Completed with input: {
+  "path": "/home/apor/Documents/My_Things/UNI/LFTC/hw8/genAI/main.c",
+  "view_range": [
+    1,
+    220
+  ]
+}
+
+Read , lines 221 to 440
+Completed with input: {
+  "path": "/home/apor/Documents/My_Things/UNI/LFTC/hw8/genAI/main.c",
+  "view_range": [
+    221,
+    440
+  ]
+}
+
+Read , lines 441 to 700
+Completed with input: {
+  "path": "/home/apor/Documents/My_Things/UNI/LFTC/hw8/genAI/main.c",
+  "view_range": [
+    441,
+    700
+  ]
+}
+
+Ran terminal command: wc -l -c hw8/genAI/main.c && git diff --cached --numstat -- hw8/genAI/main.c hw8/genAI/prompt.md && git status --short --untracked-files=all -- hw8/genAI
+
+Search for `^(static )?(bool|void|int|char \*|const SymbolSet \*|static .*\*) [a-zA-Z_][a...`
+
+Read , lines 701 to 1061
+Completed with input: {
+  "path": "/home/apor/Documents/My_Things/UNI/LFTC/hw8/genAI/main.c",
+  "view_range": [
+    701,
+    1061
+  ]
+}
+
+Ran terminal command: git diff --cached --name-status && git status --short --untracked-files=all -- hw8/genAI/main.c
+
+The existing untracked `main.c` goes beyond this request: it includes grammar loading and FIRST/FOLLOW/table construction. I’m replacing it with the requested data containers and lifecycle/insert operations only; there will be no grammar reader, algorithms, or parser loop.
+
+Edit
+
+Edit
+
+The replacement is now limited to dynamic containers and their basic ownership/lookup operations. I’ll compile it as a C11 object (there is intentionally no `main` or executable yet) and confirm the prohibited parser algorithms are absent.
+
+Ran terminal command: gcc -std=c11 -Wall -Wextra -Wpedantic -Werror -c hw8/genAI/main.c -o /tmp/lftc-genai-main.o
+
+Search for `grammar_read_file|grammar_compute_first|grammar_compute_follow|grammar_build_...`
+
+Ran terminal command: git status --short --untracked-files=all -- hw8/genAI && wc -l hw8/genAI/main.c && git diff --cached --name-status -- hw8/genAI
+
+The strict C11 warning check passed, and no FIRST/FOLLOW, table-building, or parsing-loop functions remain. I’ll do one small runtime check of the tree-index/link conventions, then remove the temporary build outputs.
+
+Ran terminal command: gcc -std=c11 -Wall -Wextra -Wpedantic -Werror -I. -x c -o /tmp/lftc-genai-structure-test - <<'EOF'
+#include <assert.h>
+#include <string.h>
+#include "hw8/genAI/main.c"
+
+int main(void)
+{
+    Grammar grammar = {0};
+    SymbolList rhs = {0};
+    ParseTable table = {0};
+    ParseStack stack = {0};
+    ParseTree tree = {0};
+    ParseStackEntry popped = {0};
+    int first_child = -1;
+
+    assert(grammar_add_terminal(&grammar, "a"));
+    assert(grammar_add_nonterminal(&grammar, "<S>"));
+    assert(symbol_list_append(&rhs, "a"));
+    assert(grammar_add_production(&grammar, "<S>", &rhs));
+    assert(grammar.productions.count == 1);
+    assert(parse_table_add(&table, "<S>", "a", 1));
+    assert(parse_table_find(&table, "<S>", "a")->production_number == 1);
+    assert(parse_stack_push(&stack, "$", -1));
+    assert(parse_stack_pop(&stack, &popped));
+    assert(strcmp(popped.symbol, "$") == 0 && popped.node_index == -1);
+    free(popped.symbol);
+
+    assert(parse_tree_init(&tree, "<S>"));
+    symbol_list_free(&rhs);
+    assert(symbol_list_append(&rhs, "a"));
+    assert(symbol_list_append(&rhs, "b"));
+    assert(parse_tree_add_children(&tree, 1, &rhs, &first_child));
+    assert(first_child == 2);
+    assert(tree.nodes[0].index == 1 && tree.nodes[0].father_index == -1);
+    assert(tree.nodes[1].index == 2 && tree.nodes[1].father_index == 1);
+    assert(tree.nodes[1].right_sibling_index == 3);
+    assert(tree.nodes[2].index == 3 && tree.nodes[2].father_index == 1);
+    assert(tree.nodes[2].right_sibling_index == -1);
+
+    symbol_list_free(&rhs);
+    grammar_free(&grammar);
+    parse_table_free(&table);
+    parse_stack_free(&stack);
+    parse_tree_free(&tree);
+    return 0;
+}
+EOF
+/tmp/lftc-genai-structure-test
+result=$?
+rm -f /tmp/lftc-genai-structure-test /tmp/lftc-genai-main.o
+exit "$result"
+
+Implemented the data structures in `main.c`: dynamic symbol lists/sets, ordered productions, grammar collections, parse-table entries, stack entries, and father/right-sibling tree nodes. The tree keeps 1-based indices, root father `-1`, parent indices on children, and `-1` for missing siblings, matching `parse_tree.py`.
+
+There is no grammar reader, FIRST/FOLLOW logic, parse-table construction, or parsing loop. Compile this partial step as an object:
+
+```sh
+gcc -std=c11 -Wall -Wextra -Wpedantic -Werror -c hw8/genAI/main.c -o main.o
+```
+
+The strict compile and a runtime check of the tree links passed. It is an object-only build for now; there is no executable entry point yet.
+
+**Worktree note:** `main.c` and `prompt.md` were already staged for deletion before this change. I left the index untouched, so the new `main.c` is currently untracked.
+
+User: Continue from the C structs and code created in Prompt 1. Translate the
+corresponding logic in `hw8/main.py` into C functions that derive grammar
+symbols, compute FIRST and FOLLOW sets, and build the LL(1) predictive parse
+table. Read `hw8/g1.txt` and `hw8/g2.txt` as the actual grammar-format examples; preserve
+production order and 1-based production numbers. Support quoted terminals
+(including operators such as "<" and "<="), continuation alternatives, and
+epsilon. Detect LL(1) conflicts and report them instead of overwriting entries.
+Keep changes inside `hw8/genAI/` and do not implement input parsing or output
+writing yet. Describe the functions added and how to compile this partial step.
+
+Copilot: I’ll build on the current C structures, first checking the grammar syntax in both examples and the current `main.c`, then adding grammar loading, derived symbol sets, FIRST/FOLLOW, and conflict-safe parse-table construction only.
+
+Read , lines 1 to 240
+Completed with input: {
+  "path": "/home/apor/Documents/My_Things/UNI/LFTC/hw8/genAI/main.c",
+  "view_range": [
+    1,
+    240
+  ]
+}
+
+Read , lines 241 to 500
+Completed with input: {
+  "path": "/home/apor/Documents/My_Things/UNI/LFTC/hw8/genAI/main.c",
+  "view_range": [
+    241,
+    500
+  ]
+}
+
+Read
+Completed with input: {
+  "path": "/home/apor/Documents/My_Things/UNI/LFTC/hw8/g1.txt"
+}
+
+Read
+Completed with input: {
+  "path": "/home/apor/Documents/My_Things/UNI/LFTC/hw8/g2.txt"
+}
+
+Ran terminal command: git status --short --untracked-files=all -- hw8/genAI && find hw8/genAI -maxdepth 2 -type f -print | sort
+
+Both grammar files use the expected `::=` rules, `|` continuations, angle-bracket nonterminals, quoted terminals, and epsilon. I’m adding a quote-aware reader and iterative set/table routines while keeping the existing data structures and omitting parsing/input/output.
+
+"Apply Patch" failed
+Completed with input: "*** Begin Patch\n*** Update File: hw8/genAI/main.c\n@@\n-#include <limits.h>\n+#include <ctype.h>\n+#include <limits.h>\n@@\n typedef struct {\n     char **items;\n     size_t count;\n     size_t capacity;\n } SymbolSet;\n*** End Patch\n"
+Tool execution failed: Failed to apply patch: Error: Failed to find expected lines in /home/apor/Documents/My_Things/UNI/LFTC/hw8/genAI/main.c:
+typedef struct {
+    char **items;
+    size_t count;
+    size_t capacity;
+} SymbolSet;
+
+Edit
+
+Edit
+
+Edit
+
+Ran terminal command: gcc -std=c11 -Wall -Wextra -Wpedantic -Werror -c hw8/genAI/main.c -o /tmp/lftc-genai-main.o
+
+Search for `grammar_read_file|grammar_derive_symbols|grammar_compute_first|grammar_comput...`
+
+The new code compiles cleanly under strict C11 warnings. I’m now exercising both checked-in grammars through loading, symbol derivation, FIRST/FOLLOW, and table construction, plus a deliberately conflicting grammar to verify conflicts are rejected.
+
+Ran terminal command: gcc -std=c11 -Wall -Wextra -Wpedantic -Werror -I. -x c -o /tmp/lftc-genai-grammar-test - <<'EOF'
+#include <assert.h>
+#include <string.h>
+#include "hw8/genAI/main.c"
+
+static void check_grammar(const char *path)
+{
+    Grammar grammar = {0};
+    SymbolSetMap first = {0};
+    SymbolSetMap follow = {0};
+    ParseTable table = {0};
+
+    assert(grammar_read_file(&grammar, path));
+    assert(grammar.productions.count > 0);
+    assert(grammar.nonterminals.count > 0);
+    assert(grammar.terminals.count > 0);
+    assert(grammar_compute_first(&grammar, &first));
+    assert(grammar_compute_follow(&grammar, &first, &follow));
+    assert(grammar_build_parse_table(&grammar, &first, &follow, &table));
+    assert(table.count > 0);
+
+    if (strstr(path, "g1.txt") != NULL) {
+        assert(grammar.productions.count == 8);
+        assert(grammar.nonterminals.count == 5);
+        assert(symbol_set_contains(symbol_set_map_get(&first, "<S>"), "a"));
+        assert(symbol_set_contains(symbol_set_map_get(&first, "<S>"), "b"));
+    } else {
+        bool saw_lt = false;
+        bool saw_lte = false;
+        for (size_t i = 0; i < grammar.productions.count; i++) {
+            const Production *production = &grammar.productions.items[i];
+            if (strcmp(production->lhs, "<comp_op>") == 0 &&
+                production->rhs.count == 1) {
+                saw_lt |= strcmp(production->rhs.items[0], "<") == 0;
+                saw_lte |= strcmp(production->rhs.items[0], "<=") == 0;
+            }
+        }
+        assert(saw_lt && saw_lte);
+    }
+
+    grammar_free(&grammar);
+    symbol_set_map_free(&first);
+    symbol_set_map_free(&follow);
+    parse_table_free(&table);
+}
+
+static void check_conflict(void)
+{
+    Grammar grammar = {0};
+    SymbolList rhs = {0};
+    SymbolSetMap first = {0};
+    SymbolSetMap follow = {0};
+    ParseTable table = {0};
+
+    assert(grammar_add_terminal(&grammar, "a"));
+    assert(grammar_add_nonterminal(&grammar, "<S>"));
+    assert(symbol_list_append(&rhs, "a"));
+    assert(grammar_add_production(&grammar, "<S>", &rhs));
+    assert(grammar_add_production(&grammar, "<S>", &rhs));
+    assert(grammar_compute_first(&grammar, &first));
+    assert(grammar_compute_follow(&grammar, &first, &follow));
+    assert(!grammar_build_parse_table(&grammar, &first, &follow, &table));
+    assert(table.count == 0);
+
+    symbol_list_free(&rhs);
+    grammar_free(&grammar);
+    symbol_set_map_free(&first);
+    symbol_set_map_free(&follow);
+    parse_table_free(&table);
+}
+
+int main(void)
+{
+    check_grammar("hw8/g1.txt");
+    check_grammar("hw8/g2.txt");
+    check_conflict();
+    return 0;
+}
+EOF
+/tmp/lftc-genai-grammar-test
+result=$?
+rm -f /tmp/lftc-genai-grammar-test /tmp/lftc-genai-main.o
+exit "$result"
+
+Edit
+
+Edit
+
+Both grammar pipelines and the intentional-conflict case passed in the runtime harness. I’ve also tightened conflict diagnostics; I’ll rerun strict compilation and check key FIRST/FOLLOW and 1-based table entries before wrapping up.
+
+Ran terminal command: gcc -std=c11 -Wall -Wextra -Wpedantic -Werror -c hw8/genAI/main.c -o /tmp/lftc-genai-main.o
+
+Ran terminal command: gcc -std=c11 -Wall -Wextra -Wpedantic -Werror -I. -x c -o /tmp/lftc-genai-grammar-test - <<'EOF'
+#include <assert.h>
+#include <string.h>
+#include "hw8/genAI/main.c"
+
+static void check(const char *path)
+{
+    Grammar grammar = {0};
+    SymbolSetMap first = {0};
+    SymbolSetMap follow = {0};
+    ParseTable table = {0};
+
+    assert(grammar_read_file(&grammar, path));
+    assert(grammar_compute_first(&grammar, &first));
+    assert(grammar_compute_follow(&grammar, &first, &follow));
+    assert(grammar_build_parse_table(&grammar, &first, &follow, &table));
+    assert(table.count > 0);
+
+    if (strstr(path, "g1.txt") != NULL) {
+        assert(grammar.productions.count == 8);
+        assert(grammar.nonterminals.count == 5);
+        assert(symbol_set_contains(symbol_set_map_get(&first, "<S>"), "a"));
+        assert(symbol_set_contains(symbol_set_map_get(&first, "<S>"), "b"));
+        assert(strcmp(parse_table_find(&table, "<S>", "a")->nonterminal,
+                      "<S>") == 0);
+        assert(parse_table_find(&table, "<S>", "a")->production_number == 1);
+        assert(parse_table_find(&table, "<S>", "b")->production_number == 2);
+        assert(symbol_set_contains(symbol_set_map_get(&first, "<A_tail>"),
+                                   "epsilon"));
+        assert(symbol_set_contains(symbol_set_map_get(&follow, "<A_tail>"),
+                                   "$"));
+    } else {
+        bool saw_lt = false;
+        bool saw_lte = false;
+        for (size_t i = 0; i < grammar.productions.count; i++) {
+            const Production *production = &grammar.productions.items[i];
+            if (strcmp(production->lhs, "<comp_op>") == 0 &&
+                production->rhs.count == 1) {
+                saw_lt |= strcmp(production->rhs.items[0], "<") == 0;
+                saw_lte |= strcmp(production->rhs.items[0], "<=") == 0;
+            }
+        }
+        assert(saw_lt && saw_lte);
+        assert(parse_table_find(&table, "<comp_op>", "<") != NULL);
+        assert(parse_table_find(&table, "<comp_op>", "<=") != NULL);
+    }
+
+    grammar_free(&grammar);
+    symbol_set_map_free(&first);
+    symbol_set_map_free(&follow);
+    parse_table_free(&table);
+}
+
+static void check_conflict(void)
+{
+    Grammar grammar = {0};
+    SymbolList rhs = {0};
+    SymbolSetMap first = {0};
+    SymbolSetMap follow = {0};
+    ParseTable table = {0};
+
+    assert(grammar_add_terminal(&grammar, "a"));
+    assert(grammar_add_nonterminal(&grammar, "<S>"));
+    assert(symbol_list_append(&rhs, "a"));
+    assert(grammar_add_production(&grammar, "<S>", &rhs));
+    assert(grammar_add_production(&grammar, "<S>", &rhs));
+    assert(grammar_compute_first(&grammar, &first));
+    assert(grammar_compute_follow(&grammar, &first, &follow));
+    assert(!grammar_build_parse_table(&grammar, &first, &follow, &table));
+    assert(table.count == 0);
+
+    symbol_list_free(&rhs);
+    grammar_free(&grammar);
+    symbol_set_map_free(&first);
+    symbol_set_map_free(&follow);
+    parse_table_free(&table);
+}
+
+int main(void)
+{
+    check("hw8/g1.txt");
+    check("hw8/g2.txt");
+    check_conflict();
+    return 0;
+}
+EOF
+/tmp/lftc-genai-grammar-test
+
+Search for `parse_loop|parse_tokens|parse\(`
+
+Ran terminal command: rm -f /tmp/lftc-genai-main.o /tmp/lftc-genai-grammar-test && git status --short --untracked-files=all -- hw8/genAI
+
+Added grammar loading and analysis to `main.c`:
+
+- `grammar_read_file` and `grammar_derive_symbols` preserve production order and handle quoted terminals, continuation alternatives, and epsilon.
+- `grammar_compute_first` and `grammar_compute_follow` iteratively derive the sets.
+- `grammar_build_parse_table` uses 1-based production numbers and reports LL(1) conflicts rather than overwriting entries.
+
+No input parsing or output writing was added.
+
+Compile this partial step as an object:
+
+```sh
+gcc -std=c11 -Wall -Wextra -Wpedantic -Werror -c hw8/genAI/main.c -o main.o
+```
+
+Strict compilation passed. Runtime checks passed for `g1.txt` and `g2.txt`, including quoted `<`/`<=` terminals, production numbering, and conflict rejection.
+
+As before, the index has a staged deletion for `main.c`; the updated file is present in the worktree as untracked. I left the index unchanged.
+
+User: Continue from the existing C implementation. Translate the LL(1) stack parsing
+loop from `hw8/main.py` and integrate it with the grammar and parse table. Support
+both grammars without hard-coding their productions:
+
+- For g1, read the character sequence from `hw8/input_for_g1.txt`.
+- For g2, read token categories from the "Token/Category" column of
+  `hw8/PIF.csv`
+  and append the end marker "$".
+- Write productions_g1.csv / productions_g2.csv with columns
+  "Order,Production Number".
+- Write parse_tree_g1.csv / parse_tree_g2.csv with columns
+  "Index,Symbol,Father Index,Right Sibling Index".
+
+Copilot: I’ll add the runtime layer around the existing grammar and table functions: input loading for each grammar, the stack-driven parse/tree updates, and the two CSV outputs. I’ll first verify the current interfaces and sample formats so the new code fits them without changing prior analysis behavior.
+
+Search for `^(bool|void|const .*\*|static .*\*) [a-zA-Z_][a-zA-Z0-9_]*\(`
+
+Read , lines 90 to 220
+Completed with input: {
+  "path": "/home/apor/Documents/My_Things/UNI/LFTC/hw8/main.py",
+  "view_range": [
+    90,
+    220
+  ]
+}
+
+Read , lines 1 to 18
+Completed with input: {
+  "path": "/home/apor/Documents/My_Things/UNI/LFTC/hw8/PIF.csv",
+  "view_range": [
+    1,
+    18
+  ]
+}
+
+Read
+Completed with input: {
+  "path": "/home/apor/Documents/My_Things/UNI/LFTC/hw8/input_for_g1.txt"
+}
+
+Ran terminal command: git status --short --untracked-files=all -- hw8/genAI && find hw8/genAI -maxdepth 2 -type f -print | sort && wc -l hw8/genAI/main.c
+
+Edit
+
+Edit
+
+Ran terminal command: gcc -std=c11 -Wall -Wextra -Wpedantic -Werror hw8/genAI/main.c -o /tmp/lftc-c-parser
+
+Ran terminal command: /tmp/lftc-c-parser g1 && /tmp/lftc-c-parser g2 && printf '\n-- g1 production sequence --\n' && sed -n '1,12p' hw8/genAI/productions_g1.csv && printf '\n-- g1 tree header/root --\n' && sed -n '1,5p' hw8/genAI/parse_tree_g1.csv && printf '\n-- g2 production sequence --\n' && sed -n '1,12p' hw8/genAI/productions_g2.csv && printf '\n-- g2 tree header/root --\n' && sed -n '1,5p' hw8/genAI/parse_tree_g2.csv
+Tool execution failed with exit code 1
+
+The C build succeeds and g1 runs, but g2 stops at the `id` token at position 31. I’m comparing that token stream with the existing Python parser and the PIF rows to determine whether the mismatch is in CSV loading or grammar analysis before changing anything.
+
+Ran terminal command: python3 - <<'PY'
+import sys
+sys.path.insert(0, 'hw8')
+import main
+from pathlib import Path
+main.load_grammar('g2')
+tokens = main.read_pif_tokens(Path('hw8/PIF.csv'))
+print('tokens:', len(tokens))
+for i, token in enumerate(tokens):
+    print(i, repr(token))
+try:
+    order, tree = main.parse(tokens, main.create_parsetable())
+    print('parsed', len(order), 'productions', len(tree.nodes), 'nodes')
+except Exception as exc:
+    print(type(exc).__name__ + ':', exc)
+PY
+
+Ran terminal command: nl -ba hw8/PIF.csv | sed -n '25,42p' && printf '\n-- generated g1 --\n' && sed -n '1,12p' hw8/genAI/productions_g1.csv && sed -n '1,5p' hw8/genAI/parse_tree_g1.csv
+
+Ran terminal command: sed -n '1,100p' hw8/genAI/productions_g2.csv 2>/dev/null; sed -n '1,80p' hw8/genAI/parse_tree_g2.csv 2>/dev/null
+Tool execution failed with exit code 2
+
+Ran terminal command: gcc -std=c11 -Wall -Wextra -Wpedantic -Werror -I. -x c -o /tmp/lftc-debug-parser - <<'EOF'
+#define main ignored_parser_main
+#include "hw8/genAI/main.c"
+#undef main
+
+int main(void)
+{
+    Grammar grammar = {0};
+    SymbolSetMap first = {0};
+    SymbolSetMap follow = {0};
+    ParseTable table = {0};
+    if (!grammar_read_file(&grammar, "hw8/g2.txt") ||
+        !grammar_compute_first(&grammar, &first) ||
+        !grammar_compute_follow(&grammar, &first, &follow) ||
+        !grammar_build_parse_table(&grammar, &first, &follow, &table)) {
+        return 1;
+    }
+    const SymbolSet *set = symbol_set_map_get(&first, "<expression>");
+    fprintf(stderr, "FIRST(<expression>):");
+    for (size_t i = 0; i < set->count; i++) fprintf(stderr, " [%s]", set->items[i]);
+    fprintf(stderr, "\nterms id=%d nonterms id=%d table id=%p\n",
+            symbol_set_contains(&grammar.terminals, "id"),
+            symbol_set_contains(&grammar.nonterminals, "id"),
+            (void *)parse_table_find(&table, "<expression>", "id"));
+    for (size_t i = 0; i < grammar.productions.count; i++) {
+        const Production *p = &grammar.productions.items[i];
+        if (strcmp(p->lhs, "<expression>") == 0 ||
+            strcmp(p->lhs, "<logical_expression>") == 0 ||
+            strcmp(p->lhs, "<logical_expression_base>") == 0) {
+            fprintf(stderr, "%zu %s ::=", i + 1, p->lhs);
+            for (size_t j = 0; j < p->rhs.count; j++) fprintf(stderr, " %s", p->rhs.items[j]);
+            fprintf(stderr, "\n");
+        }
+    }
+    grammar_free(&grammar);
+    symbol_set_map_free(&first);
+    symbol_set_map_free(&follow);
+    parse_table_free(&table);
+    return 0;
+}
+EOF
+/tmp/lftc-debug-parser
+result=$?
+rm -f /tmp/lftc-debug-parser
+exit "$result"
+
+The token stream matches Python. The defect is in the C FIRST fixed-point loop: it added non-epsilon terminals directly but didn’t mark the iteration as changed, so propagation stopped after one pass. I’m correcting that propagation and will rerun both samples and set checks.
+
+Edit
+
+Ran terminal command: gcc -std=c11 -Wall -Wextra -Wpedantic -Werror hw8/genAI/main.c -o /tmp/lftc-c-parser && /tmp/lftc-c-parser g1 && /tmp/lftc-c-parser g2 && printf '\n-- g1 production sequence --\n' && sed -n '1,12p' hw8/genAI/productions_g1.csv && printf '\n-- g1 tree header/root --\n' && sed -n '1,5p' hw8/genAI/parse_tree_g1.csv && printf '\n-- g2 production sequence --\n' && sed -n '1,12p' hw8/genAI/productions_g2.csv && printf '\n-- g2 tree header/root --\n' && sed -n '1,5p' hw8/genAI/parse_tree_g2.csv
+
+Ran terminal command: python3 - <<'PY'
+import csv
+import sys
+from pathlib import Path
+sys.path.insert(0, 'hw8')
+import main as parser
+
+for name in ('g1', 'g2'):
+    parser.load_grammar(name)
+    if name == 'g1':
+        tokens = list(Path('hw8/input_for_g1.txt').read_text(encoding='utf-8').strip())
+        tokens.append('$')
+    else:
+        tokens = parser.read_pif_tokens(Path('hw8/PIF.csv'))
+    expected_order, expected_tree = parser.parse(tokens, parser.create_parsetable())
+    root = Path('hw8/genAI')
+    with (root / f'productions_{name}.csv').open(newline='', encoding='utf-8') as f:
+        rows = list(csv.reader(f))
+    assert rows[0] == ['Order', 'Production Number']
+    actual_order = [int(row[1]) for row in rows[1:]]
+    assert actual_order == expected_order, (name, actual_order, expected_order)
+    with (root / f'parse_tree_{name}.csv').open(newline='', encoding='utf-8') as f:
+        rows = list(csv.reader(f))
+    assert rows[0] == ['Index', 'Symbol', 'Father Index', 'Right Sibling Index']
+    actual_tree = [tuple([int(row[0]), row[1], int(row[2]), int(row[3])]) for row in rows[1:]]
+    assert actual_tree == expected_tree.to_table(), name
+    print(f'{name}: exact match ({len(actual_order)} productions, {len(actual_tree)} tree nodes)')
+PY
+
+Ran terminal command: /tmp/lftc-c-parser 2>&1; test $? -ne 0
+
+The generated CSVs now match the Python parser exactly for both samples: g1 has 5 production applications and 9 tree nodes; g2 has 137 applications and 203 nodes. I’m checking the promised invocation from inside `hw8/genAI` as well, then I’ll review the final worktree.
+
+Ran terminal command: cd hw8/genAI && /tmp/lftc-c-parser g1 && /tmp/lftc-c-parser g2 && cd ../.. && rm -f /tmp/lftc-c-parser && git status --short --untracked-files=all -- hw8/genAI && printf '\n-- output line counts --\n' && wc -l hw8/genAI/productions_g1.csv hw8/genAI/parse_tree_g1.csv hw8/genAI/productions_g2.csv hw8/genAI/parse_tree_g2.csv
+
+Ran terminal command: gcc -std=c11 -Wall -Wextra -Wpedantic -Werror -fsanitize=address,undefined -fno-omit-frame-pointer hw8/genAI/main.c -o /tmp/lftc-c-parser-sanitized && ASAN_OPTIONS=detect_leaks=1 /tmp/lftc-c-parser-sanitized g1 && ASAN_OPTIONS=detect_leaks=1 /tmp/lftc-c-parser-sanitized g2; result=$?; rm -f /tmp/lftc-c-parser-sanitized; exit "$result"
+
+Implemented the stack-based LL(1) parse loop, g1 character input, g2 PIF `Token/Category` loading, and CSV output in `main.c`. The program accepts `g1` or `g2` and works when run from the repository root or `hw8/genAI`.
+
+Both sample outputs were generated and match the Python parser exactly:
+- g1: 5 production applications, 9 tree nodes — `productions_g1.csv`, `parse_tree_g1.csv`
+- g2: 137 production applications, 203 tree nodes — `productions_g2.csv`, `parse_tree_g2.csv`
+
+Strict C11 compilation and AddressSanitizer/UBSan runs passed for both grammars.
+
+```sh
+cd hw8/genAI
+gcc -std=c11 -Wall -Wextra -Wpedantic main.c -o c_parser
+./c_parser g1
+./c_parser g2
+```
+
+The pre-existing staged deletion of `main.c` remains in the index; I did not stage changes. The updated source and generated CSVs are in the worktree as untracked files.
+
+User: The tree indices and links must match `hw8/parse_tree.py`. Make the program
+select g1 or g2 from a command-line argument, with a clear usage/error message.
+Put all code and generated result files inside `hw8/genAI/`; files in `hw8/`
+are inputs only. Handle malformed input and missing parse-table
+entries by reporting errors and terminating, not by looping indefinitely.
+Run both checked-in samples and report the results. Keep the implementation
+focused; do not add Yacc/ANTLR comparisons or benchmarks.
+
+Copilot: Edit
+
+I’ve added a guard for repeated non-consuming recursive expansion along the active tree ancestry, so even a malformed/cyclic table cannot grow the stack forever. I’ll validate that guard directly and recheck both generated trees against Python’s conventions.
+
+Ran terminal command: gcc -std=c11 -Wall -Wextra -Wpedantic -Werror hw8/genAI/main.c -o /tmp/lftc-c-parser && /tmp/lftc-c-parser g1 && /tmp/lftc-c-parser g2
+
+Ran terminal command: gcc -std=c11 -Wall -Wextra -Wpedantic -Werror -I. -x c -o /tmp/lftc-cycle-test - <<'EOF'
+#include <assert.h>
+#define main parser_program_main
+#include "hw8/genAI/main.c"
+#undef main
+
+int main(void)
+{
+    Grammar grammar = {0};
+    SymbolList recursive_rhs = {0};
+    SymbolList empty_rhs = {0};
+    SymbolList tokens = {0};
+    ParseTable table = {0};
+    ParseResult result = {0};
+
+    assert(grammar_add_terminal(&grammar, "a"));
+    assert(grammar_add_nonterminal(&grammar, "<S>"));
+    assert(symbol_list_append(&recursive_rhs, "<S>"));
+    assert(symbol_list_append(&recursive_rhs, "a"));
+    assert(grammar_add_production(&grammar, "<S>", &recursive_rhs));
+    assert(grammar_add_production(&grammar, "<S>", &empty_rhs));
+    assert(parse_table_add(&table, "<S>", "a", 1));
+    assert(parse_table_add(&table, "<S>", "$", 2));
+    assert(symbol_list_append(&tokens, "a"));
+    assert(symbol_list_append(&tokens, "$"));
+    assert(!parse_tokens(&grammar, &table, &tokens, &result));
+    assert(result.tree.nodes == NULL && result.production_order.items == NULL);
+
+    symbol_list_free(&recursive_rhs);
+    symbol_list_free(&empty_rhs);
+    symbol_list_free(&tokens);
+    parse_table_free(&table);
+    grammar_free(&grammar);
+    return 0;
+}
+EOF
+/tmp/lftc-cycle-test
+
+Ran terminal command: gcc -std=c11 -Wall -Wextra -Wpedantic -Werror -fsanitize=address,undefined -fno-omit-frame-pointer hw8/genAI/main.c -o /tmp/lftc-c-parser-sanitized && ASAN_OPTIONS=detect_leaks=1 /tmp/lftc-c-parser-sanitized g1 && ASAN_OPTIONS=detect_leaks=1 /tmp/lftc-c-parser-sanitized g2 && python3 - <<'PY'
+import csv
+import sys
+from pathlib import Path
+sys.path.insert(0, 'hw8')
+import main as parser
+
+for name in ('g1', 'g2'):
+    parser.load_grammar(name)
+    if name == 'g1':
+        tokens = list(Path('hw8/input_for_g1.txt').read_text(encoding='utf-8').strip())
+        tokens.append('$')
+    else:
+        tokens = parser.read_pif_tokens(Path('hw8/PIF.csv'))
+    expected_order, expected_tree = parser.parse(tokens, parser.create_parsetable())
+    root = Path('hw8/genAI')
+    with (root / f'productions_{name}.csv').open(newline='', encoding='utf-8') as f:
+        rows = list(csv.reader(f))
+    assert rows[0] == ['Order', 'Production Number']
+    assert [int(row[1]) for row in rows[1:]] == expected_order
+    with (root / f'parse_tree_{name}.csv').open(newline='', encoding='utf-8') as f:
+        rows = list(csv.reader(f))
+    assert rows[0] == ['Index', 'Symbol', 'Father Index', 'Right Sibling Index']
+    actual_tree = [tuple([int(row[0]), row[1], int(row[2]), int(row[3])]) for row in rows[1:]]
+    assert actual_tree == expected_tree.to_table()
+    print(f'{name}: exact Python match; {len(expected_order)} productions, {len(actual_tree)} nodes')
+PY
+result=$?
+rm -f /tmp/lftc-c-parser /tmp/lftc-c-parser-sanitized /tmp/lftc-cycle-test
+exit "$result"
+
+Ran terminal command: gcc -std=c11 -Wall -Wextra -Wpedantic -Werror -I. -x c -o /tmp/lftc-missing-entry-test - <<'EOF'
+#include <assert.h>
+#define main parser_program_main
+#include "hw8/genAI/main.c"
+#undef main
+
+int main(void)
+{
+    Grammar grammar = {0};
+    SymbolList rhs = {0};
+    SymbolList tokens = {0};
+    ParseTable table = {0};
+    ParseResult result = {0};
+
+    assert(grammar_add_terminal(&grammar, "a"));
+    assert(grammar_add_terminal(&grammar, "b"));
+    assert(grammar_add_nonterminal(&grammar, "<S>"));
+    assert(symbol_list_append(&rhs, "a"));
+    assert(grammar_add_production(&grammar, "<S>", &rhs));
+    assert(parse_table_add(&table, "<S>", "a", 1));
+    assert(symbol_list_append(&tokens, "b"));
+    assert(symbol_list_append(&tokens, "$"));
+    assert(!parse_tokens(&grammar, &table, &tokens, &result));
+
+    symbol_list_free(&rhs);
+    symbol_list_free(&tokens);
+    parse_table_free(&table);
+    grammar_free(&grammar);
+    return 0;
+}
+EOF
+/tmp/lftc-missing-entry-test
+result=$?
+rm -f /tmp/lftc-missing-entry-test
+exit "$result"
+
+Ran terminal command: git status --short --untracked-files=all -- hw8/genAI && printf '\n-- generated results --\n' && wc -l hw8/genAI/productions_g1.csv hw8/genAI/parse_tree_g1.csv hw8/genAI/productions_g2.csv hw8/genAI/parse_tree_g2.csv && printf '\n-- no source/output outside genAI changed --\n' && git status --short --untracked-files=all -- hw8/main.py hw8/utils.py hw8/parse_tree.py hw8/g1.txt hw8/g2.txt hw8/PIF.csv hw8/input_for_g1.txt
+
+Implemented CLI selection, parse-tree generation, CSV output, and termination on missing table entries or non-consuming recursive expansion in `main.c`. The tree CSVs match `parse_tree.py` exactly.
+
+Both checked-in samples parsed successfully and matched Python:
+- g1: 5 production applications, 9 tree nodes — `production sequence`, `parse tree`
+- g2: 137 production applications, 203 tree nodes — `production sequence`, `parse tree`
+
+Strict C11 compilation, sanitizer runs, missing-table and recursion-guard checks passed. To build and run from the repository root:
+
+```sh
+gcc -std=c11 -Wall -Wextra -Wpedantic hw8/genAI/main.c -o hw8/genAI/c_parser
+hw8/genAI/c_parser g1
+hw8/genAI/c_parser g2
+```
+
+The pre-existing staged deletion of `main.c` remains untouched; the updated source and generated CSVs are untracked in the worktree.
+
+User: Compile the C parser you have built in the previous steps using:
+
+cd /home/apor/Documents/My_Things/UNI/LFTC/hw8/genAI
+gcc -std=c11 -Wall -Wextra -Wpedantic -g main.c -o c_parser
+
+Here are the exact compiler diagnostics:
+[PASTE THE ACTUAL COMPILER WARNINGS OR ERRORS HERE]
+
+Fix these diagnostics in the existing implementation without changing the
+intended parsing behavior. Do not suppress warnings or use casts merely to
+silence them. Recompile with the same command, run both g1 and g2 sample
+inputs, and report the exact commands and outcomes. Keep all changes and
+generated files inside `hw8/genAI/`.
+
+Copilot: I’ll run the exact compiler command first; since the diagnostics section contains a placeholder, I’ll use the actual output and fix only warnings or errors it produces. Then I’ll run both samples from `hw8/genAI`.
+
+Ran terminal command: cd /home/apor/Documents/My_Things/UNI/LFTC/hw8/genAI && gcc -std=c11 -Wall -Wextra -Wpedantic -g main.c -o c_parser
+
+Ran terminal command: cd /home/apor/Documents/My_Things/UNI/LFTC/hw8/genAI && ./c_parser g1 && ./c_parser g2 && printf '\n-- generated CSV row counts --\n' && wc -l productions_g1.csv parse_tree_g1.csv productions_g2.csv parse_tree_g2.csv
+
+Ran terminal command: git status --short --untracked-files=all -- hw8/genAI && file hw8/genAI/c_parser
+
+The supplied diagnostics were a placeholder. The requested compile produced no warnings or errors, so no code changes were needed.
+
+Commands run from `hw8/genAI`:
+
+```sh
+gcc -std=c11 -Wall -Wextra -Wpedantic -g main.c -o c_parser
+./c_parser g1
+./c_parser g2
+```
+
+All commands exited successfully. Both samples generated their production-sequence and parse-tree CSVs inside `hw8/genAI`; the output row counts were g1: 5 productions / 9 nodes, g2: 137 productions / 203 nodes. The executable is `c_parser`.

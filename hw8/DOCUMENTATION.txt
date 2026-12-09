@@ -1,0 +1,194 @@
+HW8 MINI-DSL PARSER — REQUIREMENTS 1 AND 2
+==========================================
+
+This document covers Requirement 1 (GenAI translation of the Python parser to
+C) and Requirement 2 (validation of the generated C code). Requirement 3 is
+left for my colleague to complete.
+
+
+REQUIREMENT 1 — TRANSLATING THE PYTHON PARSER TO C
+==================================================
+
+The existing Python LL(1) parser is in main.py, with grammar/PIF utilities in
+utils.py and father/right-sibling tree representation in parse_tree.py. The
+GenAI agent read these files and implemented the C version in genAI/main.c.
+The implementation supports the existing g1 and g2 grammars, builds FIRST and
+FOLLOW sets and a predictive parse table, parses the inputs, and writes the
+production sequence and parse-tree CSV outputs.
+
+The work was requested incrementally in four prompts, following the staged
+approach suggested in Lab8_Compare_short.txt. The prompts used were:
+
+PROMPT 1 — DATA STRUCTURES
+--------------------------
+
+I have an LL(1) parser in Python. First, inspect hw8/main.py, hw8/utils.py, and
+hw8/parse_tree.py. Translate only the data structures needed to represent
+grammar productions, terminal/nonterminal sets, parse-table entries, the
+parsing stack, and the father/right-sibling parse tree into C11. Use structs
+and dynamic allocation (malloc/realloc); do not hard-code g1 or g2. Preserve
+the Python tree conventions: node indices start at 1, the root's father index
+is -1, children store their parent's index, and absent right siblings are -1.
+Put the work in hw8/genAI/main.c (and a header only if genuinely needed). Do
+not implement FIRST/FOLLOW, parse-table construction, or the parsing loop yet.
+Explain the structures and how to compile this partial step.
+
+PROMPT 2 — FIRST, FOLLOW, AND PARSE TABLE
+-----------------------------------------
+
+Continue from the C structs and code created in Prompt 1. Translate the
+corresponding logic in hw8/main.py into C functions that derive grammar
+symbols, compute FIRST and FOLLOW sets, and build the LL(1) predictive parse
+table. Read hw8/g1.txt and hw8/g2.txt as the actual grammar-format examples;
+preserve production order and 1-based production numbers. Support quoted
+terminals (including operators such as "<" and "<="), continuation
+alternatives, and epsilon. Detect LL(1) conflicts and report them instead of
+overwriting entries. Keep changes inside hw8/genAI/ and do not implement input
+parsing or output writing yet. Describe the functions added and how to compile
+this partial step.
+
+PROMPT 3 — PARSING LOOP, INPUTS, AND OUTPUTS
+--------------------------------------------
+
+Continue from the existing C implementation. Translate the LL(1) stack
+parsing loop from hw8/main.py and integrate it with the grammar and parse
+table. Support both grammars without hard-coding their productions:
+
+- For g1, read the character sequence from hw8/input_for_g1.txt.
+- For g2, read token categories from the "Token/Category" column of
+  hw8/PIF.csv and append the end marker "$".
+- Write productions_g1.csv / productions_g2.csv with columns
+  "Order,Production Number".
+- Write parse_tree_g1.csv / parse_tree_g2.csv with columns
+  "Index,Symbol,Father Index,Right Sibling Index".
+
+The tree indices and links must match hw8/parse_tree.py. Make the program
+select g1 or g2 from a command-line argument, with a clear usage/error
+message. Put all code and generated result files inside hw8/genAI/; files in
+hw8/ are inputs only. Handle malformed input and missing parse-table entries
+by reporting errors and terminating, not by looping indefinitely. Run both
+checked-in samples and report the results. Keep the implementation focused; do
+not add Yacc/ANTLR comparisons or benchmarks.
+
+PROMPT 4 — COMPILER WARNINGS AND FINAL CORRECTIONS
+--------------------------------------------------
+
+Compile the C parser you have built in the previous steps using:
+
+cd /home/apor/Documents/My_Things/UNI/LFTC/hw8/genAI
+gcc -std=c11 -Wall -Wextra -Wpedantic -g main.c -o c_parser
+
+Here are the exact compiler diagnostics:
+[PASTE THE ACTUAL COMPILER WARNINGS OR ERRORS HERE]
+
+Fix these diagnostics in the existing implementation without changing the
+intended parsing behavior. Do not suppress warnings or use casts merely to
+silence them. Recompile with the same command, run both g1 and g2 sample
+inputs, and report the exact commands and outcomes. Keep all changes and
+generated files inside hw8/genAI/.
+
+Prompt 4 contained the assignment's diagnostics placeholder. The agent ran the
+specified compile command; compilation produced no warnings or errors, so no
+warning-driven code changes were needed. The agent then reran both sample
+grammars.
+
+
+REQUIREMENT 2 — VALIDATING THE GENERATED C CODE
+===============================================
+
+Validation methods
+------------------
+
+1. Strict compilation: the automated test runner compiles with C11,
+   -Wall, -Wextra, -Wpedantic, and -Werror. The Prompt 4 command with -g also
+   completed without warnings or errors.
+
+2. Differential testing: for every valid case, the C production sequence and
+   father/right-sibling tree are compared row-by-row against results generated
+   by the Python parser. The comparison checks the CSV fields and tree indices,
+   not just whether both parsers accept the input.
+
+3. AddressSanitizer: a separate binary was built and run with leak detection
+   and halt-on-error enabled. Valid inputs completed without sanitizer
+   reports. Invalid inputs produced the parser's expected diagnostic and no
+   sanitizer report.
+
+4. Error-path tests: malformed grammar and incomplete PIF input were run to
+   confirm that the parser rejects them with a useful message and terminates.
+   The test runner also verifies that invalid cases do not produce parse
+   output files.
+
+Automated test cases and results
+--------------------------------
+
+Run the suite from the hw8 directory:
+
+  python3 testing/compare_outputs.py
+
+The script builds the C parser with warnings treated as errors and runs:
+
+Test 1 — g1 sample:
+  Accepted. C and Python production sequences match: 5/5 rows.
+  C and Python parse trees match: 9/9 rows.
+
+Test 2 — existing g2 sample:
+  Accepted. C and Python production sequences match: 137/137 rows.
+  C and Python parse trees match: 203/203 rows.
+
+Test 3 — simple valid mini-DSL input, x = 10:
+  Accepted. C and Python production sequences match: 19/19 rows.
+  C and Python parse trees match: 22/22 rows.
+
+Test 4 — g3 grammar:
+  Rejected with "Undefined nonterminal: <load>". This is expected: g3.txt
+  references <load> but does not define its production.
+
+Test 5 — PIF_bad.csv:
+  Rejected with "No parse-table entry for <assign_tail> with lookahead 'in'
+  at token 14". This is expected: the PIF has a token row removed.
+
+All five automated test cases passed (three valid cases accepted with matching
+outputs and two invalid cases correctly rejected).
+
+AddressSanitizer commands and observed results
+----------------------------------------------
+
+These commands were run from hw8/genAI:
+
+  gcc -std=c11 -Wall -Wextra -Wpedantic -g -O1 \
+    -fsanitize=address -fno-omit-frame-pointer \
+    main.c -o c_parser_asan
+
+  ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 ./c_parser_asan g1
+  ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 ./c_parser_asan g2
+  ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 ./c_parser_asan g3
+  ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+    ./c_parser_asan g2 ../PIF_bad.csv
+
+The g1 and g2 sample parses completed successfully. The g3 run reported the
+undefined <load> nonterminal, and the bad-PIF run reported a missing parse
+table entry. No AddressSanitizer report appeared in these runs.
+
+Bug report
+----------
+
+BUG 1 — FIRST-set iteration stopped before reaching the fixed point
+
+Observed: during differential testing, the C implementation's predictive
+table did not contain an entry needed to parse the valid g2 sample, although
+the Python parser accepted the same token stream.
+
+Cause: when the C FIRST-set calculation added a terminal to a set, it did not
+always mark the iteration as changed. The fixed-point loop could therefore
+stop before propagating FIRST symbols through multiple nonterminals.
+
+Fix: mark the iteration as changed whenever insertion grows a FIRST set, and
+continue iterating until no set changes.
+
+Retest: strict compilation passed; the g1 and g2 sample outputs matched Python
+exactly; the automated simple mini-DSL case also matched exactly. The later
+AddressSanitizer runs completed without sanitizer reports.
+
+No additional runtime or memory bug was observed in the validation cases
+listed above. The g3 and PIF_bad.csv failures are intentional negative tests,
+not parser defects.
