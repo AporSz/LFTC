@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Requirement 3.3 & 3.4 — Compilation, Execution, Memory & LOC Benchmark Suite.
 
-Compares the untouched GenAI C LL(1) parser (hw8/genAI/main.c) against the
-untouched GNU Bison 3.8.2 LALR(1) parser (hw8/professional yacc/y.tab.c +
+Compares the GenAI C LL(1) parser (hw8/genAI/main.c) against the GNU Bison
+3.8.2 LALR(1) parser with parse-tree output (hw8/professional yacc/y.tab.c +
 lex.yy.c) in native Linux /tmp (avoiding WSL 9P filesystem overhead).
 
 Measurements recorded:
-  1. Compilation time (gcc -O2 and gcc -O0, 5 runs each + raw /usr/bin/time -p)
-     and per-object breakdown (main.c vs y.tab.c vs lex.yy.c), plus binary sizes.
+  1. Compilation time (gcc -O2 and gcc -O0, 5 runs each) and per-object
+     breakdown, plus binary sizes.
   2. Execution time — Track A (Flat statement scaling: 500, 1k, 2k, 5k, 9k, 10k):
      empirically demonstrates GenAI's O(N^2) ancestor-walk slowdown AND Bison's
      YYMAXDEPTH=10000 stack exhaustion at 10,000 flat statements.
@@ -15,8 +15,10 @@ Measurements recorded:
      200k statements organized into functions -> for/if blocks -> statements):
      keeps statement-list depth bounded so both parsers complete cleanly and scale
      linearly. Measures GenAI (writes productions + parse-tree CSVs) vs Yacc
-     (redirected both to a trace file for fair disk-I/O comparison AND to /dev/null
-     for pure parse-engine speed), plus peak RSS via /usr/bin/time -v.
+     (redirected to a trace file and to /dev/null for stdout comparisons; Yacc
+     also writes its parse-tree CSV beside the executable),
+     plus peak RSS via GNU time or Python's resource usage when /usr/bin/time is
+     unavailable. The benchmark report records Yacc trace size, not tree CSV size.
   4. Exact `wc -l`, non-blank LOC, and SLOC (excluding comments/blank lines) for
      all hand-written and generated files (Requirement 3.4).
   5. Saves a representative large test sample (10,000 structured statements: .dsl,
@@ -37,6 +39,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import warnings
 from pathlib import Path
 
 TESTING_DIR = Path(__file__).resolve().parent
@@ -98,7 +101,17 @@ def measure_peak_rss_kb(
     cwd: Path | None = None,
     stdout_target: Path | str = "/dev/null",
 ) -> tuple[int, int | None, float | None]:
-    """Run cmd under /usr/bin/time -v and extract (rc, max_rss_kb, user+sys_sec)."""
+    """Measure command RSS and CPU time, using /usr/bin/time when available."""
+    time_binary = Path("/usr/bin/time")
+    if not time_binary.is_file():
+        warnings.warn(
+            "/usr/bin/time is unavailable; using Python's per-child resource "
+            "usage for RSS and CPU measurements.",
+            RuntimeWarning,
+            stacklevel=1,
+        )
+        return measure_peak_rss_with_resource(cmd, cwd, stdout_target)
+
     out_file = None
     try:
         if stdout_target == "/dev/null":
@@ -110,7 +123,7 @@ def measure_peak_rss_kb(
             stdout_handle = subprocess.DEVNULL
 
         proc = subprocess.run(
-            ["/usr/bin/time", "-v", *cmd],
+            [str(time_binary), "-v", *cmd],
             cwd=cwd,
             stdout=stdout_handle,
             stderr=subprocess.PIPE,
@@ -130,6 +143,76 @@ def measure_peak_rss_kb(
     finally:
         if out_file is not None:
             out_file.close()
+
+
+def measure_peak_rss_with_resource(
+    cmd: list[str],
+    cwd: Path | None,
+    stdout_target: Path | str,
+) -> tuple[int, int | None, float | None]:
+    """Measure one child in an isolated Python process using RUSAGE_CHILDREN."""
+    target = (
+        str(stdout_target.resolve())
+        if isinstance(stdout_target, Path)
+        else "/dev/null"
+    )
+    worker = """
+import json
+import resource
+import subprocess
+import sys
+
+args = json.loads(sys.argv[1])
+if args["stdout_target"] == "/dev/null" or args["stdout_target"] is None:
+    stdout_handle = subprocess.DEVNULL
+else:
+    stdout_handle = open(args["stdout_target"], "wb")
+
+try:
+    child = subprocess.run(
+        args["cmd"],
+        cwd=args["cwd"],
+        stdout=stdout_handle,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+finally:
+    if stdout_handle not in (None, subprocess.DEVNULL):
+        stdout_handle.close()
+
+usage = resource.getrusage(resource.RUSAGE_CHILDREN)
+print(json.dumps({
+    "returncode": child.returncode,
+    "max_rss_kb": usage.ru_maxrss,
+    "cpu_sec": usage.ru_utime + usage.ru_stime,
+    "stderr": child.stderr.decode("utf-8", errors="replace"),
+}))
+"""
+    args = json.dumps(
+        {
+            "cmd": cmd,
+            "cwd": str(cwd) if cwd is not None else None,
+            "stdout_target": target,
+        }
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", worker, args],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(
+            "Python resource-based RSS measurement failed:\n"
+            f"{proc.stderr.strip()}"
+        )
+
+    measurement = json.loads(proc.stdout)
+    return (
+        int(measurement["returncode"]),
+        int(measurement["max_rss_kb"]),
+        round(float(measurement["cpu_sec"]), 4),
+    )
 
 
 def measure_compile_suite(work_dir: Path, runs: int = 5) -> dict:

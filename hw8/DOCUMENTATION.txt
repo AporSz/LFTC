@@ -451,6 +451,8 @@ describe the earlier trace-only Yacc build, not the current implementation.
 The current benchmark harness runs the updated parser but does not include
 Yacc's tree CSV in its output-volume metrics; rerun and update these tables
 before using them as current GenAI-versus-Yacc performance results.
+For peak RSS, the harness uses GNU `/usr/bin/time -v` when available and falls
+back to Python's isolated-child `resource` measurements when it is not installed.
 
 Benchmarks were automated via `hw8/testing/benchmark_r3.py` (using generator
 `hw8/testing/generate_large_dsl.py`, full raw samples in

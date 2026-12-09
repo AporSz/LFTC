@@ -269,11 +269,15 @@ def timed_run(cmd, cwd=None, stdout_target=None):
     return proc.returncode, elapsed, ...
 
 def measure_peak_rss_kb(cmd, cwd=None, stdout_target="/dev/null"):
-    proc = subprocess.run(["/usr/bin/time", "-v", *cmd], ...)
-    rss_match = re.search(r"Maximum resident set size \(kbytes\):\s*(\d+)", err_text)
+    if Path("/usr/bin/time").is_file():
+        # Use GNU time -v and parse its maximum-RSS report
+        ...
+    else:
+        # Measure the isolated child with resource.RUSAGE_CHILDREN
+        ...
 ```
 - `stats()` computes `median`, `mean`, `min`, `max`, and `stdev` across repeated runs (reporting median avoids single-run OS scheduling spikes).
-- `measure_peak_rss_kb()` wraps the binary in GNU `/usr/bin/time -v` to read exact OS-reported peak RAM (`Maximum resident set size`) and CPU (`User + System`) time.
+- `measure_peak_rss_kb()` uses GNU `/usr/bin/time -v` when installed; otherwise it runs the target in an isolated Python worker and reads that child's `resource.RUSAGE_CHILDREN` peak RSS and CPU usage. This fallback avoids failing on Linux installations that omit `/usr/bin/time`.
 
 #### 4.2 Compilation Benchmark & Binary Sizes ([benchmark_r3.py](benchmark_r3.py#L135-L241))
 ```python
